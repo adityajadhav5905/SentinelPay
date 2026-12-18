@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ingestionApi } from '../api-integration/ingestion';
 import { authApi } from '../api-integration/auth';
-import { subscriptionApi } from '../api-integration/subscriptions';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Database, Loader2, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AnomaliesTable } from '../components/analysis/AnomaliesTable';
@@ -13,7 +12,7 @@ import { useAuth } from '../contexts/AuthContext';
 export default function Analysis() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const [selectedBatchId, setSelectedBatchId] = useState('');
+  const [selectedBatchId, setSelectedBatchId] = useState('live');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   // 1. Get User ID
@@ -23,32 +22,12 @@ export default function Analysis() {
     enabled: isAuthenticated
   });
 
-  // Fetch My Subscription
-  const { data: subscription, isLoading: subLoading } = useQuery({
-    queryKey: ['my-subscription'],
-    queryFn: subscriptionApi.getMySubscription
-  });
-
-  const isPro = subscription?.plan === 'Pro' || subscription?.plan === 'Enterprise';
-
   // 2. Get Batch History
   const { data: batches, isLoading: historyLoading } = useQuery({
     queryKey: ['batch-history', user?.id],
     queryFn: () => ingestionApi.getBatchHistory(user?.id),
     enabled: !!user?.id
   });
-
-  // 3. Auto-select Live Traffic (if Pro) or latest batch
-  useEffect(() => {
-    if (!selectedBatchId) {
-      if (isPro) {
-        setSelectedBatchId('live');
-      } else if (batches && batches.length > 0) {
-        const latest = batches.find(b => b.status === 'COMPLETED') || batches[0];
-        setSelectedBatchId(latest.id);
-      }
-    }
-  }, [selectedBatchId, isPro, batches]);
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 md:space-y-8">
@@ -96,8 +75,7 @@ export default function Analysis() {
                 onClick={() => setIsDropdownOpen(false)}
               />
               <div className="absolute top-full right-0 mt-2 w-full min-w-[280px] bg-[#0A0A0B] border border-white/10 rounded-xl shadow-xl overflow-hidden z-50 py-1 max-h-60 overflow-y-auto">
-                {isPro ? (
-                  <button
+                <button
                     onClick={() => {
                       setSelectedBatchId('live');
                       setIsDropdownOpen(false);
@@ -110,14 +88,6 @@ export default function Analysis() {
                       Active
                     </span>
                   </button>
-                ) : (
-                  <div className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-500 cursor-not-allowed opacity-75">
-                    <span className="truncate mr-3 font-medium">Live Traffic (Pro)</span>
-                    <div className="text-[10px] font-bold bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded border border-yellow-500/20">
-                      LOCKED
-                    </div>
-                  </div>
-                )}
                 <div className="h-px bg-white/10 my-1 mx-2" />
                 {batches?.map(batch => (
                   <button

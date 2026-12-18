@@ -41,20 +41,6 @@ const ProtectedRoute = () => {
   return <Outlet />;
 };
 
-const ProRoute = () => {
-  const { user, loading } = useAuth();
-
-  if (loading) return null;
-
-  const isPro = user?.subscription?.plan === 'Pro' || user?.subscription?.plan === 'Enterprise';
-
-  if (!isPro) {
-    return <Navigate to="/settings" replace />;
-  }
-
-  return <Outlet />;
-};
-
 function App() {
   return (
     <AuthProvider>

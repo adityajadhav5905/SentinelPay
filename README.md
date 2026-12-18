@@ -68,7 +68,7 @@ graph TD
 ## 🚀 Key Modules & Capabilities
 
 1. **Multi-Modal Data Ingestion**:
-   - Real-time API streaming and Kafka event bus (`redpanda`).
+   - Real-time API streaming and Kafka event bus (Apache Kafka, KRaft mode).
    - Batch ingestion (`.csv`, `.xlsx`).
    - Bank Statement parsing with OCR extraction support for scanned PDFs.
 
@@ -110,23 +110,23 @@ graph TD
 
 ## 🛠️ Quick Start Guide
 
-### 1. Infrastructure Services (Docker)
-Start the PostgreSQL, Redis, and Redpanda Kafka containers:
-```powershell
-.\start-dev.ps1 -Infra
-```
+**Prerequisites:** Node.js 20+, Python 3.11+, and Docker Desktop (used only for the local Kafka (KRaft mode), Redis and PostgreSQL containers in `backend/docker-compose.yml`; the app services run directly on your machine).
 
-### 2. Start Full Platform
-Start all backend services, frontend console, and simulator in a single unified process:
 ```powershell
-.\start-dev.ps1
+npm install                                   # root (concurrently)
+cd backend; npm install; cd ..                # all Node services (npm workspaces)
+cd frontend; npm install; cd ..
+cd simulator; npm install; cd ..
+
+npm run setup                                 # start containers (Kafka, Redis, Postgres) + create tables
+npm run dev                                   # start all services (Ctrl+C to stop)
+npm run infra:stop                            # stop the containers
 ```
 
 - **Operations Console**: [http://localhost:5173](http://localhost:5173)
-- **Agent Investigations**: [http://localhost:5173/investigations](http://localhost:5173/investigations)
-- **RAG Knowledge Base**: [http://localhost:5173/knowledge](http://localhost:5173/knowledge)
 - **Transaction Simulator**: [http://localhost:5174](http://localhost:5174)
-- **Redpanda Console**: [http://localhost:8080](http://localhost:8080)
+- **ML Service Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Kafka UI**: [http://localhost:8080](http://localhost:8080)
 
 ---
 

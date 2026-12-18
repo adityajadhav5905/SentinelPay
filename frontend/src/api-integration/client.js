@@ -4,7 +4,6 @@ import axios from 'axios';
 const SERVICES = {
     AUTH: import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3002',
     ANALYTICS: import.meta.env.VITE_API_URL_ANALYTICS || 'http://localhost:3003',
-    SUBSCRIPTION: import.meta.env.VITE_API_URL_SUBSCRIPTION || 'http://localhost:3004',
     INGESTION: import.meta.env.VITE_API_URL_INGESTION || 'http://localhost:3000',
     NOTIFICATION: import.meta.env.VITE_API_URL_NOTIFICATION || 'http://localhost:3001',
     ML: import.meta.env.VITE_API_URL_ML || 'http://localhost:8000'
@@ -53,7 +52,6 @@ const createClient = (baseURL) => {
 // Export Clients
 export const authClient = createClient(SERVICES.AUTH);
 export const analyticsClient = createClient(SERVICES.ANALYTICS);
-export const subscriptionClient = createClient(SERVICES.SUBSCRIPTION);
 export const ingestionClient = createClient(SERVICES.INGESTION);
 export const notificationClient = createClient(SERVICES.NOTIFICATION);
 export const mlClient = createClient(SERVICES.ML);

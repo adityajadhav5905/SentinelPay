@@ -9,7 +9,6 @@ const SERVICES = [
     { name: 'auth-service', url: 'http://auth-service:3002' },
     { name: 'analytics-service', url: 'http://analytics-service:3003' },
     { name: 'notification-service', url: 'http://notification-service:3001' },
-    { name: 'subscription-service', url: 'http://subscription-service:3004' }
 ];
 
 export const discoverRoutes = async () => {
