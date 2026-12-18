@@ -1,6 +1,8 @@
 // 1. Load Environment Variables FIRST (before any other imports that use env vars)
 import dotenv from 'dotenv';
-dotenv.config();
+import * as path from 'path';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
+process.env.SERVICE_NAME = process.env.SERVICE_NAME || 'notification-service'; // not set in the shared .env
 
 import express from 'express';
 import cors from 'cors';
@@ -47,7 +49,7 @@ const swaggerOptions = {
                     type: 'http',
                     scheme: 'bearer',
                     bearerFormat: 'JWT',
-                    description: 'Enter JWT token from auth-service /auth/login'
+                    description: 'Enter JWT token from admin-service /auth/login'
                 }
             }
         },

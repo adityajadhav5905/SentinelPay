@@ -35,7 +35,7 @@ const swaggerOptions = {
                     type: 'http',
                     scheme: 'bearer',
                     bearerFormat: 'JWT',
-                    description: 'Enter JWT token from auth-service /auth/login'
+                    description: 'Enter JWT token from admin-service /auth/login'
                 }
             }
         },

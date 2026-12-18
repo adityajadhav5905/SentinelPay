@@ -2,8 +2,9 @@
 import { shouldSendAlert, redis as serviceRedis } from '../src/services/deduplication.service';
 import Redis from 'ioredis';
 import dotenv from 'dotenv';
+import * as path from 'path';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 const redis = new Redis(REDIS_URL); // Verification client

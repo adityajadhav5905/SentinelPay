@@ -118,7 +118,9 @@ cd backend; npm install; cd ..                # all Node services (npm workspace
 cd frontend; npm install; cd ..
 cd simulator; npm install; cd ..
 
+copy backend\.env.example backend\.env        # ONE settings file for all services (first time only)
 npm run setup                                 # start containers (Kafka, Redis, Postgres) + create tables
+npm run db:seed                               # optional: demo users + sample data
 npm run dev                                   # start all services (Ctrl+C to stop)
 npm run infra:stop                            # stop the containers
 ```

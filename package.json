@@ -6,17 +6,17 @@
     "setup": "npm run infra && npm run db:push",
     "infra": "docker compose -f backend/docker-compose.yml up -d --wait",
     "infra:stop": "docker compose -f backend/docker-compose.yml stop",
-    "db:push": "cd backend/packages/database && npx prisma db push",
+    "db:push": "npm --prefix backend/packages/database run db:push",
+    "db:seed": "npm --prefix backend/packages/database run db:seed",
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:simulator": "npm --prefix simulator run dev",
-    "dev:auth": "npm --prefix backend/services/auth-service run dev",
     "dev:ingestion": "npm --prefix backend/services/ingestion-service run dev",
     "dev:notification": "npm --prefix backend/services/notification-service run dev",
     "dev:analytics": "npm --prefix backend/services/analytics-service run dev",
     "dev:admin": "npm --prefix backend/services/admin-service run dev",
     "dev:ml": "cd backend/services/ml-service && py -m uvicorn src.main:app --port 8000",
-    "dev:backend": "npx concurrently -n auth,ingest,notif,analytics,admin,ml -c blue,green,yellow,magenta,red,gray \"npm:dev:auth\" \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\"",
-    "dev": "npx concurrently -n frontend,sim,auth,ingest,notif,analytics,admin,ml -c green,cyan,blue,green,yellow,magenta,red,gray \"npm:dev:frontend\" \"npm:dev:simulator\" \"npm:dev:auth\" \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\""
+    "dev:backend": "npx concurrently -n ingest,notif,analytics,admin,ml -c green,yellow,magenta,red,gray \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\"",
+    "dev": "npx concurrently -n frontend,sim,ingest,notif,analytics,admin,ml -c green,cyan,green,yellow,magenta,red,gray \"npm:dev:frontend\" \"npm:dev:simulator\" \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\""
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

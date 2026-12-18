@@ -1,8 +1,9 @@
 // src/scripts/produce-anomaly.ts
 import { Kafka } from 'kafkajs';
 import dotenv from 'dotenv';
+import * as path from 'path';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
 
 const KAFKA_BROKERS = (process.env.KAFKA_BOOTSTRAP_SERVERS || 'localhost:9092').split(',');
 const KAFKA_TOPIC = process.env.KAFKA_ANOMALIES_TOPIC || 'anomalies';

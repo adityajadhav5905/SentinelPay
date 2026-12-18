@@ -326,7 +326,7 @@ export const getProfile = async (req: Request, res: Response) => {
 // --- Google OAuth ---
 export const googleAuth = (req: Request, res: Response) => {
     const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-    const REDIRECT_URI = `${process.env.API_URL || 'http://localhost:3002'}/auth/google/callback`;
+    const REDIRECT_URI = `${process.env.API_URL || 'http://localhost:3005'}/auth/google/callback`;
 
     const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${REDIRECT_URI}&response_type=code&scope=email%20profile`;
     res.redirect(url);
@@ -339,7 +339,7 @@ export const googleCallback = async (req: Request, res: Response) => {
     try {
         const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
         const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
-        const REDIRECT_URI = `${process.env.API_URL || 'http://localhost:3002'}/auth/google/callback`;
+        const REDIRECT_URI = `${process.env.API_URL || 'http://localhost:3005'}/auth/google/callback`;
         const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
         // 1. Exchange Code for Tokens

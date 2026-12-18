@@ -3,6 +3,10 @@ from pydantic_settings import BaseSettings
 from pydantic import Field
 from typing import Literal
 from functools import lru_cache
+from pathlib import Path
+
+# backend/.env (this file is backend/services/ml-service/src/config.py)
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Settings(BaseSettings):
@@ -52,9 +56,12 @@ class Settings(BaseSettings):
     s3_secret_access_key: str | None = Field(default=None)
     
     class Config:
-        env_file = ".env"
+        # Shared backend/.env first; a local ml-service/.env (optional) overrides it.
+        env_file = (str(_BACKEND_ENV_FILE), ".env")
         env_file_encoding = "utf-8"
         case_sensitive = False
+        # The shared .env holds settings for every service; ignore the ones not defined here.
+        extra = "ignore"
 
 
 @lru_cache

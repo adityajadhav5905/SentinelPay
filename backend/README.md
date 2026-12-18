@@ -11,7 +11,7 @@ The system consists of **6 Microservices** orchestrated via Kafka and Redis:
 | **Ingestion** | 3000 | Traffic Gate, Uploads | Node.js (Express) |
 | **ML Service** | 8000 | Anomaly Detection | Python (FastAPI, Sklearn) |
 | **Notification** | 3001 | Alerts (Email/SMS) | Node.js (Express) |
-| **Auth** | 3002 | Identity (Clerk) | Node.js (Express) |
+| **Admin (incl. Auth)** | 3005 | Login/JWT (`/auth`) + admin (`/admin`) | Node.js (Express) |
 | **Analytics** | 3003 | Dashboard Stats | Node.js (Express) |
 | **Subscription** | 3004 | Billing (Razorpay) | Node.js (Express) |
 

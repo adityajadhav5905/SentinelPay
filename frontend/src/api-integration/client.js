@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Base URLs for Microservices (from environment variables)
 const SERVICES = {
-    AUTH: import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3002',
+    AUTH: import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3005',
     ANALYTICS: import.meta.env.VITE_API_URL_ANALYTICS || 'http://localhost:3003',
     INGESTION: import.meta.env.VITE_API_URL_INGESTION || 'http://localhost:3000',
     NOTIFICATION: import.meta.env.VITE_API_URL_NOTIFICATION || 'http://localhost:3001',

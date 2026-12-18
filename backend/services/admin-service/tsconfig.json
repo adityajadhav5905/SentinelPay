@@ -1,19 +1,21 @@
 {
     "compilerOptions": {
-        "target": "es2020",
+        "target": "ES2022",
         "module": "commonjs",
         "outDir": "./dist",
-        "rootDir": "./src",
         "strict": true,
         "esModuleInterop": true,
         "skipLibCheck": true,
-        "forceConsistentCasingInFileNames": true
+        "forceConsistentCasingInFileNames": true,
+        "resolveJsonModule": true
     },
     "include": [
-        "src/**/*"
+        "src/**/*",
+        "tests/**/*",
+        "jest.config.js"
     ],
     "exclude": [
         "node_modules",
-        "**/*.test.ts"
+        "dist"
     ]
 }

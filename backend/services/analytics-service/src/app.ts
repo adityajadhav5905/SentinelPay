@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import * as path from 'path';
 import { z } from 'zod';
 import swaggerUi from 'swagger-ui-express';
 import swaggerJsdoc from 'swagger-jsdoc';
@@ -8,7 +9,8 @@ import router from './api/routes';
 
 
 // 1. Load Environment Variables
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
+process.env.SERVICE_NAME = process.env.SERVICE_NAME || 'analytics-service'; // not set in the shared .env
 
 // 2. Validate Environment Variables
 const envSchema = z.object({
@@ -45,7 +47,7 @@ const swaggerOptions = {
                     type: 'http',
                     scheme: 'bearer',
                     bearerFormat: 'JWT',
-                    description: 'Enter JWT token from auth-service /auth/login'
+                    description: 'Enter JWT token from admin-service /auth/login'
                 }
             }
         },

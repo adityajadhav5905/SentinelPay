@@ -5,7 +5,7 @@ This document lists all available API endpoints across the microservices archite
 ## Base URLs (Local Development)
 - **Ingestion Service**: `http://localhost:3000`
 - **Notification Service**: `http://localhost:3001`
-- **Auth Service**: `http://localhost:3002`
+- **Auth (inside Admin Service)**: `http://localhost:3005`
 - **Analytics Service**: `http://localhost:3003`
 - **Subscription Service**: `http://localhost:3004`
 - **ML Service**: `http://localhost:8000`
@@ -83,17 +83,17 @@ The following endpoints are **ready for integration**.
 
 ### 5. Profile (`/profile`)
 -   **Get Profile**
-    -   **Endpoint**: `GET /v1/me` (✅ Ready on `:3002`) (Note: Mapped to `/v1/me` in Auth Service)
+    -   **Endpoint**: `GET /v1/me` (✅ Ready on `:3005`) (Note: Mapped to `/v1/me` in Auth Service)
     -   **Response**: User Object (Name, Email, Phone, Bio, etc.)
 -   **Update Profile**
-    -   **Endpoint**: `PUT /v1/me` (✅ Ready on `:3002`)
+    -   **Endpoint**: `PUT /v1/me` (✅ Ready on `:3005`)
     -   **Body**: `{ "firstName": "...", "lastName": "..." }`
 
 ---
 
 ## Existing Backend Endpoints
 
-### 1. Auth Service (`:3002`)
+### 1. Auth Service (`:3005`)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/v1/me` | Get current user details |

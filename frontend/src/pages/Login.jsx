@@ -88,7 +88,7 @@ const Login = () => {
     };
 
     const handleGoogleLogin = () => {
-        window.location.href = `${import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3002'}/auth/google`;
+        window.location.href = `${import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3005'}/auth/google`;
     };
 
     return (
