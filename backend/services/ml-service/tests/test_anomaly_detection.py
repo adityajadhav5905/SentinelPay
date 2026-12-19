@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Comprehensive Anomaly Detection Tests
+SentinelPay ML Service - Comprehensive Anomaly Detection Tests
 
 Tests for all feature dimensions to ensure the model correctly
 identifies anomalies across different scenarios:

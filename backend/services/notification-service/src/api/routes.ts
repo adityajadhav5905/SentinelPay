@@ -4,7 +4,7 @@ import { sendSmsNotification } from '../services/sms.service';
 import { sendWebhookNotification } from '../services/webhook.service';
 import { makeCallNotification } from '../services/call.service';
 import { requireAuth } from '../middleware/auth.middleware';
-import { getUserContext } from '../services/subscription.service';
+import { getUserContext } from '../services/user-context.service';
 import { prisma, Severity } from '@sentinelpay/database';
 
 const router = Router();

@@ -1,4 +1,4 @@
-"""Anomalyze ML Service ML package."""
+"""SentinelPay ML Service ML package."""
 from .model import AnomalyModel, get_model
 from .features import EnhancedFeatureEngineer, get_feature_engineer
 from .scheduler import ScheduledRetrainer, get_retrainer

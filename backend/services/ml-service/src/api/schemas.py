@@ -1,4 +1,4 @@
-"""Anomalyze ML Service - API Schemas (Pydantic Models)"""
+"""SentinelPay ML Service - API Schemas (Pydantic Models)"""
 from pydantic import BaseModel, Field
 from datetime import datetime
 from enum import Enum

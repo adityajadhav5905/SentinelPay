@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - User Behavioral Profile Model
+SentinelPay ML Service - User Behavioral Profile Model
 
 This module defines the UserProfile class that stores comprehensive behavioral
 patterns for each user. The profile enables user-specific anomaly detection

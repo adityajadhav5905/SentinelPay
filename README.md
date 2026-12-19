@@ -97,14 +97,15 @@ graph TD
 
 ---
 
-## 🔑 Demo & Test Credentials
+## 🔑 Login Credentials
 
 | Account | Email | Password | Role |
 |---|---|---|---|
 | **Admin Operations** | `admin@sentinelpay.io` | `Admin@123456` | `ADMIN` |
-| **Demo Analyst** | `demo@sentinelpay.io` | `Demo@123456` | `USER` |
 
-> **Authentication Bypass**: You can also use `Bearer bypass` in headers for automated testing or in the simulator UI.
+There is no self-registration and no demo account. The admin creates analyst/admin accounts from **Admin → Staff → Add staff**. Google sign-in works only for an email that already has a staff account.
+
+The simulator is not a staff user: it talks to the ingestion service as the bank's payment channel, using the `BANK_CHANNEL_API_KEY` header (`x-api-key`).
 
 ---
 
@@ -119,8 +120,10 @@ cd frontend; npm install; cd ..
 cd simulator; npm install; cd ..
 
 copy backend\.env.example backend\.env        # ONE settings file for all services (first time only)
+                                              # set BANK_CHANNEL_API_KEY to a long random string
+copy simulator\.env.example simulator\.env    # put the SAME key in VITE_BANK_CHANNEL_API_KEY
 npm run setup                                 # start containers (Kafka, Redis, Postgres) + create tables
-npm run db:seed                               # optional: demo users + sample data
+npm run db:seed                               # admin account + 1,000 customers + 200 merchants (required)
 npm run dev                                   # start all services (Ctrl+C to stop)
 npm run infra:stop                            # stop the containers
 ```
@@ -129,6 +132,23 @@ npm run infra:stop                            # stop the containers
 - **Transaction Simulator**: [http://localhost:5174](http://localhost:5174)
 - **ML Service Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
 - **Kafka UI**: [http://localhost:8080](http://localhost:8080)
+
+Reference data: `backend/packages/database/prisma/reference/*.json` is committed, so the 148 MB dataset is **not** needed to run the project. To rebuild it, put `FraudX_SimS.csv` in `dataset/` (git-ignored) and run `npm run db:reference`.
+
+---
+
+## ✅ What is built today
+
+| Area | Status |
+|---|---|
+| Dataset | `FraudX_SimS` (supervised, 714k rows, 1,000 clients, 200 merchants, 0.29% fraud). Customers and merchants in the DB come from it. |
+| Simulator (`simulator/`) | Bank payment channel. Normal traffic follows each customer's real habits (usual merchants, known devices, amount distribution). Fraud presets: dataset scenarios S1–S7 plus amount spike, impossible travel, slicing, and a genuine-but-unusual purchase. |
+| Ingestion | `POST /v1/transactions` (bank key). Derives the dataset's features plus the CLAUDE.md priority features (velocity 1 h, amount 24 h, amount ÷ average, new device, night, distance from last transaction) using a Redis context engine, stores the row in Postgres, and publishes it to Kafka. |
+| ML | Isolation Forest anomaly score (ML service unchanged). XGBoost + SHAP: **not built yet**; the `fraudProbability` / `riskLevel` columns are reserved for it. |
+| Console | Dashboard, live transactions (SSE), transaction detail with fraud signals and an analyst FRAUD/GENUINE label, customers, and admin evaluation against the simulator's ground truth. |
+| Not built yet | XGBoost, SHAP, risk routing, LangGraph agent, ChromaDB, statement upload (batch mode), customer YES/NO replies. |
+
+Amounts are stored in the dataset's units and **displayed as ₹**.
 
 ---
 

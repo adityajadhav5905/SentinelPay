@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import axios from 'axios';
 import { prisma } from '@sentinelpay/database';
 import otpGenerator from 'otp-generator';
@@ -11,21 +10,9 @@ import { sendOTPEmail } from '../utils/email';
 const JWT_SECRET = process.env.JWT_SECRET || 'devforce-secret-key';
 
 // --- Validation Schemas ---
-const registerSchema = z.object({
-    email: z.string().email(),
-    password: z.string().min(6),
-    name: z.string().min(2),
-    phone: z.string().optional(),
-});
-
 const loginSchema = z.object({
     email: z.string().email(),
     password: z.string(),
-});
-
-const verifyOtpSchema = z.object({
-    email: z.string().email(),
-    otp: z.string().length(6),
 });
 
 const forgotPasswordSchema = z.object({
@@ -39,108 +26,6 @@ const resetPasswordSchema = z.object({
 });
 
 // --- Controller Methods ---
-
-export const register = async (req: Request, res: Response) => {
-    try {
-        const { email, password, name, phone } = registerSchema.parse(req.body);
-
-        // Check if user exists
-        const existingUser = await prisma.user.findUnique({ where: { email } });
-        if (existingUser) {
-            if (existingUser.isVerified) {
-                return res.status(400).json({ error: 'User already exists and is verified. Please sign in.' });
-            }
-            // User exists but not verified, we can resend OTP and update password/name
-            const hashedPassword = await bcrypt.hash(password, 10);
-            const otp = otpGenerator.generate(6, { upperCaseAlphabets: false, specialChars: false, lowerCaseAlphabets: false });
-            const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-
-            await prisma.user.update({
-                where: { email },
-                data: { name, password: hashedPassword, otp, otpExpiry, phone: phone || undefined, updatedAt: new Date() }
-            });
-
-            await sendOTPEmail(email, otp, 'registration');
-            return res.status(200).json({ message: 'OTP sent successfully', isVerified: false });
-        }
-
-        // New User
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const userId = crypto.randomUUID();
-        const otp = otpGenerator.generate(6, { upperCaseAlphabets: false, specialChars: false, lowerCaseAlphabets: false });
-        const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-
-        // Insert User as unverified with OTP
-        await prisma.user.create({
-            data: { id: userId, email, password: hashedPassword, name, phone: phone || undefined, isVerified: false, otp, otpExpiry }
-        });
-
-        // Send Email
-        await sendOTPEmail(email, otp, 'registration');
-
-        res.status(201).json({ message: 'OTP sent successfully. Please verify your email.', isVerified: false });
-    } catch (error) {
-        console.error('Register Error:', error);
-        if (error instanceof z.ZodError) {
-            return res.status(400).json({ error: error.errors });
-        }
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
-
-export const verifyRegistration = async (req: Request, res: Response) => {
-    try {
-        const { email, otp } = verifyOtpSchema.parse(req.body);
-
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        if (user.isVerified) {
-            return res.status(400).json({ error: 'User is already verified' });
-        }
-
-        if (user.otp !== otp) {
-            return res.status(400).json({ error: 'Invalid OTP' });
-        }
-
-        if (user.otpExpiry && new Date(user.otpExpiry).getTime() < Date.now()) {
-            return res.status(400).json({ error: 'OTP has expired' });
-        }
-
-        // Validate success, mark verified, clear OTP
-        await prisma.user.update({
-            where: { email },
-            data: { isVerified: true, otp: null, otpExpiry: null, updatedAt: new Date() }
-        });
-
-        // Initialize empty behavior profile since registration is now complete
-        const profileExists = await prisma.userBehaviorProfile.findUnique({ where: { userId: user.id } });
-        if (!profileExists) {
-            await prisma.userBehaviorProfile.create({
-                data: {
-                    userId: user.id,
-                    profileStatus: 'NEW',
-                    dataMonthsCovered: 0,
-                    minMonthsRequired: 6
-                }
-            });
-        }
-
-        // Generate Token
-        const token = jwt.sign({ userId: user.id, email: user.email, role: user.role || 'USER' }, JWT_SECRET, { expiresIn: '7d' });
-
-        res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production' });
-        res.status(200).json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role, isVerified: true } });
-    } catch (error) {
-        console.error('Verify Registration Error:', error);
-        if (error instanceof z.ZodError) {
-            return res.status(400).json({ error: error.errors });
-        }
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
 
 export const forgotPassword = async (req: Request, res: Response) => {
     try {
@@ -262,7 +147,7 @@ export const login = async (req: Request, res: Response) => {
         }
 
         // Generate Token
-        const token = jwt.sign({ userId: user.id, email: user.email, role: user.role || 'USER' }, JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign({ userId: user.id, email: user.email, role: user.role || 'ANALYST' }, JWT_SECRET, { expiresIn: '7d' });
 
         res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production' });
         res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
@@ -283,7 +168,7 @@ export const impersonateUser = async (req: Request, res: Response) => {
 
         // Generate Short-lived Token (30m)
         const token = jwt.sign(
-            { userId: targetUser.id, email: targetUser.email, role: targetUser.role || 'USER', impersonatedBy: (req as any).auth?.userId },
+            { userId: targetUser.id, email: targetUser.email, role: targetUser.role || 'ANALYST', impersonatedBy: (req as any).auth?.userId },
             JWT_SECRET,
             { expiresIn: '30m' }
         );
@@ -302,20 +187,13 @@ export const getProfile = async (req: Request, res: Response) => {
 
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            include: { subscription: true }
         });
 
         if (!user) return res.status(404).json({ error: 'User not found' });
 
-        const subscription = user.subscription;
-
         // Format for frontend
         res.json({
             id: user.id, email: user.email, name: user.name, phone: user.phone, role: user.role, createdAt: user.createdAt,
-            subscription: {
-                plan: subscription?.plan || 'Free',
-                status: subscription?.status || 'active'
-            }
         });
     } catch (error) {
         console.error(error);
@@ -360,42 +238,26 @@ export const googleCallback = async (req: Request, res: Response) => {
 
         const googleUser = googleUserRes.data; // id, email, name, picture
 
-        // 3. Upsert User
+        // 3. Find the staff account
         let user = await prisma.user.findUnique({ where: { email: googleUser.email } });
 
         if (!user) {
-            // New User
-            const userId = crypto.randomUUID();
-            user = await prisma.user.create({
-                data: {
-                    id: userId,
-                    email: googleUser.email,
-                    name: googleUser.name,
-                    googleId: googleUser.id,
-                    isVerified: true
-                }
+            // Bank staff only: Google sign-in works only for accounts an admin has created
+            return res.redirect(`${FRONTEND_URL}/login?error=NoStaffAccount`);
+        }
+        if (user.accountStatus !== 'ACTIVE') {
+            return res.redirect(`${FRONTEND_URL}/login?error=AccountSuspended`);
+        }
+        // Link the Google account on first use
+        if (!user.googleId) {
+            user = await prisma.user.update({
+                where: { id: user.id },
+                data: { googleId: googleUser.id }
             });
-            // Initialize empty behavior profile
-            await prisma.userBehaviorProfile.create({
-                data: {
-                    userId: userId,
-                    profileStatus: 'NEW',
-                    dataMonthsCovered: 0,
-                    minMonthsRequired: 6
-                }
-            });
-        } else {
-            // Existing User - Update googleId if missing
-            if (!user.googleId) {
-                user = await prisma.user.update({
-                    where: { id: user.id },
-                    data: { googleId: googleUser.id }
-                });
-            }
         }
 
         // 4. Issue JWT
-        const token = jwt.sign({ userId: user.id, email: user.email, role: user.role || 'USER' }, JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign({ userId: user.id, email: user.email, role: user.role || 'ANALYST' }, JWT_SECRET, { expiresIn: '7d' });
 
         // 5. Redirect to Frontend with Token
         res.redirect(`${FRONTEND_URL}/auth/callback?token=${token}`);

@@ -1,5 +1,62 @@
 import { Request, Response } from 'express';
 import { prisma } from '@sentinelpay/database';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import { z } from 'zod';
+
+const createStaffSchema = z.object({
+    email: z.string().email(),
+    name: z.string().min(2).max(100),
+    password: z.string().min(8, 'Password must be at least 8 characters'),
+    role: z.enum(['ANALYST', 'ADMIN']).default('ANALYST'),
+});
+
+/**
+ * Bank staff accounts are created by an admin (there is no public sign-up).
+ */
+// Never send password hashes or OTPs back to the browser.
+const withoutSecrets = <T extends { password?: unknown; otp?: unknown }>(user: T) => {
+    const { password: _pw, otp: _otp, ...safe } = user;
+    return safe;
+};
+
+export const createStaffUser = async (req: Request, res: Response) => {
+    try {
+        const { email, name, password, role } = createStaffSchema.parse(req.body);
+
+        const existing = await prisma.user.findUnique({ where: { email } });
+        if (existing) return res.status(409).json({ error: 'A staff account with this email already exists' });
+
+        const user = await prisma.user.create({
+            data: {
+                id: `user_${crypto.randomUUID()}`,
+                email,
+                name,
+                password: await bcrypt.hash(password, 10),
+                role,
+                isVerified: true,
+                accountStatus: 'ACTIVE',
+                notificationSettings: { create: { emailEnabled: true, phoneEnabled: false } },
+            },
+        });
+
+        await prisma.auditLog.create({
+            data: {
+                userId: (req as any).user?.userId,
+                action: 'STAFF_CREATED',
+                details: { createdUserId: user.id, email, role },
+            },
+        });
+
+        res.status(201).json({ message: 'Staff account created', user: withoutSecrets(user) });
+    } catch (error) {
+        if (error instanceof z.ZodError) {
+            return res.status(400).json({ error: error.errors.map(e => e.message).join(', ') });
+        }
+        console.error('Create Staff Error:', error);
+        res.status(500).json({ error: 'Failed to create staff account' });
+    }
+};
 
 export const listUsers = async (req: Request, res: Response) => {
     try {
@@ -21,13 +78,13 @@ export const listUsers = async (req: Request, res: Response) => {
                 skip: (page - 1) * limit,
                 take: limit,
                 orderBy: { createdAt: 'desc' },
-                include: { subscription: true }
             }),
             prisma.user.count({ where })
         ]);
 
         res.json({
-            data: users,
+            // never send password hashes to the console
+            data: users.map(({ password, ...rest }) => rest),
             meta: {
                 total,
                 page,
@@ -46,7 +103,7 @@ export const updateUserRole = async (req: Request, res: Response) => {
         const { id } = req.params;
         const { role } = req.body;
 
-        if (!['USER', 'ADMIN'].includes(role)) {
+        if (!['ANALYST', 'ADMIN'].includes(role)) {
             return res.status(400).json({ error: 'Invalid role' });
         }
 
@@ -55,7 +112,7 @@ export const updateUserRole = async (req: Request, res: Response) => {
             data: { role }
         });
 
-        res.json({ message: 'User role updated', user });
+        res.json({ message: 'User role updated', user: withoutSecrets(user) });
     } catch (error) {
         console.error('Update Role Error:', error);
         res.status(500).json({ error: 'Failed to update role' });
@@ -76,7 +133,7 @@ export const updateUserStatus = async (req: Request, res: Response) => {
             data: { accountStatus: status }
         });
 
-        res.json({ message: `User account status updated to ${status}`, user });
+        res.json({ message: `User account status updated to ${status}`, user: withoutSecrets(user) });
     } catch (error) {
         console.error('Update Status Error:', error);
         res.status(500).json({ error: 'Failed to update user status' });
@@ -107,38 +164,9 @@ export const forcePasswordReset = async (req: Request, res: Response) => {
             data: { forcePasswordReset: forceReset }
         });
 
-        res.json({ message: `User forced password reset set to ${forceReset}`, user });
+        res.json({ message: `User forced password reset set to ${forceReset}`, user: withoutSecrets(user) });
     } catch (error) {
         console.error('Force Reset Error:', error);
         res.status(500).json({ error: 'Failed to update force password reset flag' });
-    }
-};
-
-export const updateUserSubscription = async (req: Request, res: Response) => {
-    try {
-        const { id } = req.params;
-        const { plan, status } = req.body;
-
-        if (!['FREE', 'BASIC', 'PRO', 'ENTERPRISE'].includes(plan)) {
-            return res.status(400).json({ error: 'Invalid subscription plan' });
-        }
-
-        const validStatuses = ['ACTIVE', 'PAST_DUE', 'CANCELED', 'UNPAID', 'HALTED', 'TRIALING'];
-        if (status && !validStatuses.includes(status)) {
-            return res.status(400).json({ error: 'Invalid subscription status' });
-        }
-
-        const updateData: any = { plan };
-        if (status) updateData.status = status;
-
-        const subscription = await prisma.subscription.update({
-            where: { userId: id },
-            data: updateData
-        });
-
-        res.json({ message: `User subscription updated to ${plan}`, subscription });
-    } catch (error) {
-        console.error('Update Subscription Error:', error);
-        res.status(500).json({ error: 'Failed to update user subscription' });
     }
 };

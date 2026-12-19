@@ -1,4 +1,4 @@
-"""Anomalyze ML Service - Configuration Management"""
+"""SentinelPay ML Service - Configuration Management"""
 from pydantic_settings import BaseSettings
 from pydantic import Field
 from typing import Literal

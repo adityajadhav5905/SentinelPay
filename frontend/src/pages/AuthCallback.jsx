@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { authApi } from '../api-integration/auth';
-import { Loader2 } from 'lucide-react';
 
 const AuthCallback = () => {
     const { loginWithToken, user, loading } = useAuth();
@@ -46,7 +45,7 @@ const AuthCallback = () => {
     const handlePhoneSubmit = async (e) => {
         e.preventDefault();
         if (!phone) {
-            setError('Please enter a phone number.');
+            setError('Enter a phone number, or skip this step.');
             return;
         }
         setSubmitLoading(true);
@@ -56,65 +55,51 @@ const AuthCallback = () => {
             navigate('/dashboard', { replace: true });
         } catch (err) {
             console.error('Failed to update phone:', err);
-            setError('Failed to update phone number. Please try again.');
+            setError('Could not save the phone number. Try again.');
             setSubmitLoading(false);
         }
     };
 
-    // Show phone collection form
+    // Optional: ask for a phone number for SMS and call alerts
     if (needsPhone) {
         return (
-            <div className="h-screen w-full flex items-center justify-center bg-gray-900 text-white">
-                <div className="bg-gray-800 rounded-xl border border-gray-700 p-8 max-w-md w-full mx-4">
-                    <h2 className="text-2xl font-bold mb-2 text-center">Almost there!</h2>
-                    <p className="text-gray-400 text-center mb-6">
-                        Please provide your phone number to complete registration.
+            <div className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
+                <div className="card w-full max-w-sm p-6">
+                    <h1 className="text-lg font-semibold">Add a phone number</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Used only for SMS and call alerts about flagged transactions. You can add it later in Settings.
                     </p>
-                    <form onSubmit={handlePhoneSubmit} className="space-y-4">
+                    <form onSubmit={handlePhoneSubmit} className="mt-5 space-y-4">
                         <div>
-                            <label htmlFor="phone" className="block text-sm font-medium text-gray-300 mb-1">
-                                Phone Number
-                            </label>
+                            <label htmlFor="phone" className="field-label">Phone number with country code</label>
                             <input
                                 type="tel"
                                 id="phone"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
-                                placeholder="+1 (555) 000-0000"
-                                className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                placeholder="+919876543210"
+                                className="input font-mono"
                                 autoFocus
                             />
                         </div>
-                        {error && (
-                            <p className="text-red-400 text-sm">{error}</p>
-                        )}
-                        <button
-                            type="submit"
-                            disabled={submitLoading}
-                            className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
-                        >
-                            {submitLoading ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                    Saving...
-                                </>
-                            ) : (
-                                'Continue to Dashboard'
-                            )}
-                        </button>
+                        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+                        <div className="flex gap-2">
+                            <button type="submit" disabled={submitLoading} className="btn btn-primary flex-1">
+                                {submitLoading ? 'Saving' : 'Save and continue'}
+                            </button>
+                            <button type="button" onClick={() => navigate('/dashboard', { replace: true })} className="btn btn-secondary">
+                                Skip
+                            </button>
+                        </div>
                     </form>
                 </div>
             </div>
         );
     }
 
-    // Loading state
     return (
-        <div className="h-screen w-full flex items-center justify-center bg-gray-900 text-white">
-            <div className="flex flex-col items-center gap-4">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-                <p>Authenticating...</p>
-            </div>
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+            Signing you in
         </div>
     );
 };

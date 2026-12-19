@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Profile Repository
+SentinelPay ML Service - Profile Repository
 
 Hybrid storage layer that uses:
 - Redis: Hot cache for fast reads (real-time inference)

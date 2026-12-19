@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Enhanced Feature Engineering with User Profiles
+SentinelPay ML Service - Enhanced Feature Engineering with User Profiles
 
 This module extracts user-specific features for anomaly detection.
 Features are designed to capture deviations from a user's typical behavior,

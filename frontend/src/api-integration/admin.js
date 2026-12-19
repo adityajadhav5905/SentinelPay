@@ -50,6 +50,12 @@ export const adminApi = {
         return data;
     },
 
+    // POST /admin/users (create a staff account)
+    createUser: async (payload) => {
+        const { data } = await adminClient.post('/admin/users', payload);
+        return data;
+    },
+
     // PATCH /admin/users/:id/role
     updateUserRole: async (userId, role) => {
         const { data } = await adminClient.patch(`/admin/users/${userId}/role`, { role });
@@ -68,12 +74,6 @@ export const adminApi = {
         return data;
     },
 
-    // PATCH /admin/users/:id/subscription
-    updateUserSubscription: async (userId, plan, status) => {
-        const { data } = await adminClient.patch(`/admin/users/${userId}/subscription`, { plan, status });
-        return data;
-    },
-
     // GET /admin/models
     getModels: async () => {
         const { data } = await adminClient.get('/admin/models');
@@ -83,18 +83,6 @@ export const adminApi = {
     // POST /admin/models/retrain
     retrainModel: async (modelType) => {
         const { data } = await adminClient.post('/admin/models/retrain', { modelType });
-        return data;
-    },
-
-    // GET /admin/routes
-    getDiscoveredRoutes: async () => {
-        const { data } = await adminClient.get('/admin/routes');
-        return data;
-    },
-
-    // POST /admin/proxy
-    proxyRequest: async (proxyData) => {
-        const { data } = await adminClient.post('/admin/proxy', proxyData);
         return data;
     }
 };

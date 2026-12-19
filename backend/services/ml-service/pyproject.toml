@@ -1,7 +1,7 @@
 [project]
-name = "anomalyze-ml-service"
+name = "sentinelpay-ml-service"
 version = "0.1.0"
-description = "ML Service for Anomalyze - Anomaly Detection using Isolation Forest"
+description = "ML Service for SentinelPay - Anomaly Detection using Isolation Forest"
 requires-python = ">=3.11"
 dependencies = [
     # Web Framework

@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Scheduled Retraining
+SentinelPay ML Service - Scheduled Retraining
 
 This module handles automatic model retraining:
 1. Daily scheduled job (configurable interval)

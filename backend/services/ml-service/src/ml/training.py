@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Enhanced Training Pipeline
+SentinelPay ML Service - Enhanced Training Pipeline
 
 Generates training data that matches the 10-feature format used by
 EnhancedFeatureEngineer. Creates realistic user behavior patterns

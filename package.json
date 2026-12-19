@@ -8,6 +8,7 @@
     "infra:stop": "docker compose -f backend/docker-compose.yml stop",
     "db:push": "npm --prefix backend/packages/database run db:push",
     "db:seed": "npm --prefix backend/packages/database run db:seed",
+    "db:reference": "node backend/packages/database/scripts/build-reference.js",
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:simulator": "npm --prefix simulator run dev",
     "dev:ingestion": "npm --prefix backend/services/ingestion-service run dev",

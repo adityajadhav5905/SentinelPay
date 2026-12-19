@@ -17,10 +17,10 @@ router.get('/stats/charts', statsController.getChartData);
 
 // User Management
 router.get('/users', userController.listUsers);
+router.post('/users', userController.createStaffUser);
 router.patch('/users/:id/role', userController.updateUserRole);
 router.patch('/users/:id/status', userController.updateUserStatus);
 router.patch('/users/:id/force-reset', userController.forcePasswordReset);
-router.patch('/users/:id/subscription', userController.updateUserSubscription);
 
 // Model Management
 router.get('/models', modelController.listModels);

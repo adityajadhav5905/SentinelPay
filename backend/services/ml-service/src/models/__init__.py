@@ -1,1 +1,1 @@
-"""Anomalyze ML Service - Models Package."""
+"""SentinelPay ML Service - Models Package."""

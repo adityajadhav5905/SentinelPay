@@ -243,9 +243,13 @@ The simulator must generate fields the dataset may lack (location, device, sessi
 
 ---
 
-## 11. Dataset (open decision)
+## 11. Dataset (decided: FraudX_SimS)
 
-Not finalised yet. Candidates:
+**Chosen:** `dataset/FraudX_SimS.csv` (git-ignored, 148 MB). Supervised card-transaction data: 713,995 rows, 1,000 clients, 200 merchants, 3,232 devices, January 2024, 0.29% fraud (`is_fraud`), with 7 labelled fraud scenarios (`scenario_1..7_flag`). Columns include amount, MCC/category/high-risk MCC, client and merchant x/y (0–100 map), channel (POS/Mobile/Web), currency, device_id, hour, day_of_week, geo_distance, is_local, visit_count. `time_since_last_txn` in the file is broken (−1/0); ingestion computes it itself. This is the training data for XGBoost.
+
+Customers and merchants in the database are built from it (`npm run db:reference`, genuine rows only). Amounts keep the dataset's units and are displayed as ₹.
+
+Candidates that were considered:
 - **IEEE-CIS Fraud Detection** (rich features, card transactions)
 - **PaySim** (mobile money; no location/device, so simulate them)
 - **Kaggle Credit Card Fraud** (PCA-anonymised; hard to explain features)
@@ -294,3 +298,14 @@ Whichever is chosen, simulate the missing fields needed for the features above.
 - *"Fraudsters can fake one transaction, but not the whole context: user baseline, event sequence and receiver risk."*
 - *"We use the LLM for investigation, not detection."*
 - *"We chose a hybrid tree model over GNNs and sequence models for the best balance of accuracy, real-time speed and explainability, which banks need for compliance."*
+
+---
+
+## 15. Implementation notes (where the code differs from this document)
+
+- **Storage is PostgreSQL (Prisma), not MongoDB.** Transactions, customers, merchants, staff and audit logs live in Postgres; Redis is the Context Engine (velocity, visits, devices). Kafka (KRaft) connects the services. All three run as local Docker containers.
+- **Single bank, staff-only console.** Roles are ADMIN and ANALYST; no self-registration and no demo account. Admin creates staff (`POST /admin/users`).
+- **Simulator = bank payment channel.** It calls ingestion with `BANK_CHANNEL_API_KEY` (`x-api-key`). It sends `sim.scenario` / `sim.isFraud` as ground truth, which is used only by the admin evaluation page.
+- **Current detector is Isolation Forest only** (ML service unchanged). Its score is stored as `anomalyScore` / `anomalySeverity` on the transaction. XGBoost + SHAP, risk routing, the agent, ChromaDB and statement upload are not built yet; `fraudProbability` and `riskLevel` are reserved for XGBoost.
+- **Analyst labels** (`analystLabel` FRAUD/GENUINE) are stored on each transaction for the feedback loop.
+- Full redesign details: `plan.md`.

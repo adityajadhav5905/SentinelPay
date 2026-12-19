@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { Loader2, AlertCircle, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { authApi } from '../api-integration/auth';
 
 const Login = () => {
-    const [view, setView] = useState('login'); // 'login', 'register', 'otp-verify', 'forgot-password', 'reset-password'
-    const [formData, setFormData] = useState({ email: '', password: '', name: '', phone: '', otp: '', newPassword: '' });
+    const [view, setView] = useState('login'); // 'login', 'forgot-password', 'reset-password'
+    const [formData, setFormData] = useState({ email: '', password: '', otp: '', newPassword: '' });
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
     const [loading, setLoading] = useState(false);
 
-    const { login, register, verifyRegistration } = useAuth();
+    const { login } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -20,7 +20,12 @@ const Login = () => {
         const params = new URLSearchParams(location.search);
         const urlError = params.get('error');
         if (urlError) {
-            setError(urlError === 'GoogleAuthFailed' ? 'Google Sign-In failed.' : urlError);
+            const messages = {
+                GoogleAuthFailed: 'Google sign-in failed. Try again or use your email and password.',
+                NoStaffAccount: 'No staff account exists for this Google email. Ask your bank admin to create one.',
+                AccountSuspended: 'Your account is suspended. Contact your bank admin.',
+            };
+            setError(messages[urlError] || urlError);
         }
     }, [location]);
 
@@ -28,9 +33,10 @@ const Login = () => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };
 
-    const fillDemo = async (role = 'demo') => {
-        const email = role === 'admin' ? 'admin@sentinelpay.io' : 'demo@sentinelpay.io';
-        const password = role === 'admin' ? 'Admin@123456' : 'Demo@123456';
+    // Development only: one-click sign-in with the seeded admin account.
+    const signInAsSeededAdmin = async () => {
+        const email = 'admin@sentinelpay.io';
+        const password = 'Admin@123456';
         setFormData(prev => ({ ...prev, email, password }));
         setError('');
         setSuccessMsg('');
@@ -39,7 +45,7 @@ const Login = () => {
             await login(email, password);
             navigate('/dashboard');
         } catch (err) {
-            setError(err.response?.data?.error || 'Authentication failed. Please check credentials.');
+            setError(err.response?.data?.error || 'Sign-in failed. Check the email and password.');
         } finally {
             setLoading(false);
         }
@@ -55,30 +61,20 @@ const Login = () => {
             if (view === 'login') {
                 await login(formData.email, formData.password);
                 navigate('/dashboard');
-            } else if (view === 'register') {
-                const res = await register(formData.email, formData.password, formData.name, formData.phone);
-                setSuccessMsg(res.message || 'OTP sent to your email.');
-                setView('otp-verify');
-            } else if (view === 'otp-verify') {
-                await verifyRegistration(formData.email, formData.otp);
-                navigate('/dashboard');
             } else if (view === 'forgot-password') {
                 const res = await authApi.forgotPassword(formData.email);
                 setSuccessMsg(res.message || 'Reset code sent to your email.');
                 setView('reset-password');
             } else if (view === 'reset-password') {
                 const res = await authApi.resetPassword(formData.email, formData.otp, formData.newPassword);
-                setSuccessMsg(res.message || 'Password reset successful. Please login.');
+                setSuccessMsg(res.message || 'Password changed. Sign in with your new password.');
                 setView('login');
                 setFormData({ ...formData, password: '', newPassword: '', otp: '' });
             }
         } catch (err) {
-            setError(err.response?.data?.error || 'Authentication failed');
-            if (err.response?.data?.unverified) {
-                setSuccessMsg('Your email is unverified. Please sign up again to receive a new OTP.');
-                setView('register');
-            } else if (err.response?.data?.forceReset) {
-                setSuccessMsg('Your password has been reset by an administrator. Please check your email for a reset code.');
+            setError(err.response?.data?.error || 'Something went wrong. Try again.');
+            if (err.response?.data?.forceReset) {
+                setSuccessMsg('An admin has asked you to set a new password. Enter the code sent to your email.');
                 setView('reset-password');
                 setFormData(prev => ({ ...prev, password: '' }));
             }
@@ -91,231 +87,117 @@ const Login = () => {
         window.location.href = `${import.meta.env.VITE_API_URL_AUTH || 'http://localhost:3005'}/auth/google`;
     };
 
+    const goTo = (next) => {
+        setView(next);
+        setError('');
+        setSuccessMsg('');
+    };
+
+    const titles = {
+        'login': ['Sign in', 'Use your bank staff account.'],
+        'forgot-password': ['Reset your password', 'We will email you a 6-digit code.'],
+        'reset-password': ['Set a new password', 'Enter the code from your email and choose a new password.'],
+    };
+
     return (
-        <div className="min-h-screen flex items-center justify-center bg-background text-foreground px-4 py-12">
-            <div className="max-w-md w-full space-y-6 bg-card text-card-foreground p-8 rounded-2xl shadow-2xl border border-border">
-                <div className="text-center">
-                    <div className="inline-flex items-center gap-2.5 mb-2 cursor-pointer" onClick={() => navigate('/')}>
-                        <img src="/sentinelpay-logo.svg" alt="SentinelPay" className="h-9 w-9" />
-                        <h2 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500">SentinelPay</h2>
+        <div className="flex min-h-screen flex-col bg-background text-foreground">
+            <div className="flex flex-1 items-center justify-center px-4 py-12">
+                <div className="w-full max-w-sm">
+                    <div className="mb-6 flex items-center gap-2.5">
+                        <img src="/sentinelpay-logo.svg" alt="" className="h-8 w-8" />
+                        <span className="text-lg font-semibold tracking-tight">SentinelPay</span>
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                        {view === 'login' && 'Sign in to access your risk & fraud dashboard'}
-                        {view === 'register' && 'Create an account to get started'}
-                        {view === 'otp-verify' && 'Check your email for the verification code'}
-                        {view === 'forgot-password' && 'Enter your email to receive a reset code'}
-                        {view === 'reset-password' && 'Enter the reset code and your new password'}
-                    </p>
-                </div>
 
-                {view === 'login' && (
-                    <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs">
-                        <div className="font-semibold text-indigo-600 dark:text-indigo-400 mb-2 flex items-center justify-between">
-                            <span className="flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" /> Quick Test Credentials</span>
-                            <span className="text-[10px] opacity-75 font-mono">1-Click Sign-In</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => fillDemo('demo')}
-                                disabled={loading}
-                                className="py-2.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs transition-colors flex flex-col items-center justify-center text-center shadow-md shadow-indigo-500/20"
-                            >
-                                <span className="font-bold">Demo Analyst</span>
-                                <span className="text-[10px] opacity-80 font-mono">demo@sentinelpay.io</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => fillDemo('admin')}
-                                disabled={loading}
-                                className="py-2.5 px-3 rounded-lg bg-card hover:bg-muted text-foreground border border-border font-medium text-xs transition-colors flex flex-col items-center justify-center text-center shadow-sm"
-                            >
-                                <span className="font-bold">Admin Account</span>
-                                <span className="text-[10px] text-muted-foreground font-mono">admin@sentinelpay.io</span>
-                            </button>
-                        </div>
-                    </div>
-                )}
+                    <div className="card p-6">
+                        <h1 className="text-lg font-semibold">{titles[view][0]}</h1>
+                        <p className="mt-1 text-sm text-muted-foreground">{titles[view][1]}</p>
 
-                {error && (
-                    <div className="bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 px-4 py-3 rounded-xl flex items-center gap-2">
-                        <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                        <span className="text-sm">{error}</span>
-                    </div>
-                )}
-
-                {successMsg && (
-                    <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 px-4 py-3 rounded-xl text-sm">
-                        {successMsg}
-                    </div>
-                )}
-
-                <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
-                    <div className="space-y-4">
-                        {(view === 'login' || view === 'register' || view === 'forgot-password') && (
-                            <div>
-                                <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Email address</label>
-                                <input
-                                    name="email"
-                                    type="email"
-                                    required
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-foreground text-sm"
-                                    value={formData.email}
-                                    onChange={handleChange}
-                                    disabled={view === 'otp-verify' || view === 'reset-password'}
-                                    placeholder="name@company.com"
-                                />
+                        {error && (
+                            <div role="alert" className="mt-4 flex items-start gap-2 rounded-md border border-red-600/25 bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
+                                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                                <span>{error}</span>
+                            </div>
+                        )}
+                        {successMsg && (
+                            <div role="status" className="mt-4 rounded-md border border-emerald-600/25 bg-emerald-600/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
+                                {successMsg}
                             </div>
                         )}
 
-                        {view === 'register' && (
-                            <div>
-                                <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Full Name</label>
-                                <input
-                                    name="name"
-                                    type="text"
-                                    required
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-foreground text-sm"
-                                    value={formData.name}
-                                    onChange={handleChange}
-                                    placeholder="Jane Doe"
-                                />
-                            </div>
-                        )}
+                        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+                            {(view === 'login' || view === 'forgot-password') && (
+                                <div>
+                                    <label htmlFor="email" className="field-label">Email</label>
+                                    <input id="email" name="email" type="email" autoComplete="email" required className="input" value={formData.email} onChange={handleChange} />
+                                </div>
+                            )}
 
-                        {view === 'register' && (
-                            <div>
-                                <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Phone Number</label>
-                                <input
-                                    name="phone"
-                                    type="tel"
-                                    required
-                                    placeholder="+91 98765 43210"
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-foreground text-sm"
-                                    value={formData.phone}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        )}
-
-                        {(view === 'login' || view === 'register') && (
-                            <div>
-                                <div className="flex justify-between items-center mb-1">
-                                    <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider">Password</label>
-                                    {view === 'login' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => { setView('forgot-password'); setError(''); setSuccessMsg(''); }}
-                                            className="text-xs text-indigo-500 hover:text-indigo-400 font-medium"
-                                        >
+                            {view === 'login' && (
+                                <div>
+                                    <div className="mb-1 flex items-center justify-between">
+                                        <label htmlFor="password" className="field-label mb-0">Password</label>
+                                        <button type="button" onClick={() => goTo('forgot-password')} className="text-xs text-primary hover:underline">
                                             Forgot password?
                                         </button>
-                                    )}
-                                </div>
-                                <input
-                                    name="password"
-                                    type="password"
-                                    required
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-foreground text-sm"
-                                    value={formData.password}
-                                    onChange={handleChange}
-                                    placeholder="••••••••"
-                                />
-                            </div>
-                        )}
-
-                        {(view === 'otp-verify' || view === 'reset-password') && (
-                            <div>
-                                <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">6-Digit Code</label>
-                                <input
-                                    name="otp"
-                                    type="text"
-                                    required
-                                    maxLength={6}
-                                    placeholder="123456"
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-center tracking-widest text-xl font-mono text-foreground"
-                                    value={formData.otp}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        )}
-
-                        {view === 'reset-password' && (
-                            <div>
-                                <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">New Password</label>
-                                <input
-                                    name="newPassword"
-                                    type="password"
-                                    required
-                                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-foreground text-sm"
-                                    value={formData.newPassword}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="flex flex-col gap-3 pt-2">
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full flex justify-center items-center gap-2 py-3 px-4 rounded-xl shadow-lg shadow-indigo-500/25 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                            {view === 'login' && 'Sign in'}
-                            {view === 'register' && 'Create account'}
-                            {view === 'otp-verify' && 'Verify Email'}
-                            {view === 'forgot-password' && 'Send Reset Code'}
-                            {view === 'reset-password' && 'Reset Password'}
-                        </button>
-
-                        {(view === 'login' || view === 'register') && (
-                            <>
-                                <div className="relative my-2">
-                                    <div className="absolute inset-0 flex items-center">
-                                        <span className="w-full border-t border-border" />
                                     </div>
-                                    <div className="relative flex justify-center text-xs uppercase">
-                                        <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
-                                    </div>
+                                    <input id="password" name="password" type="password" autoComplete="current-password" required className="input" value={formData.password} onChange={handleChange} />
                                 </div>
+                            )}
 
-                                <button
-                                    type="button"
-                                    onClick={handleGoogleLogin}
-                                    className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-border rounded-xl shadow-sm text-sm font-medium text-foreground bg-card hover:bg-muted focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-border transition-colors"
-                                >
-                                    <svg className="w-4 h-4" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 18 19">
-                                        <path fillRule="evenodd" d="M8.842 18.083a8.8 8.8 0 0 1-8.65-8.948 8.841 8.841 0 0 1 8.8-8.652h.153a8.464 8.464 0 0 1 5.7 2.257l-2.193 2.038A5.27 5.27 0 0 0 9.09 3.4a5.882 5.882 0 0 0-.2 11.76h.124a5.091 5.091 0 0 0 5.248-4.057L14.3 11H9V8h8.34c.066.543.095 1.09.088 1.636-.086 5.053-3.463 8.449-8.4 8.449l-.186-.002Z" clipRule="evenodd" />
-                                    </svg>
-                                    Google
-                                </button>
-                            </>
-                        )}
+                            {view === 'reset-password' && (
+                                <>
+                                    <div>
+                                        <label htmlFor="otp" className="field-label">6-digit code</label>
+                                        <input id="otp" name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} className="input font-mono tracking-widest" value={formData.otp} onChange={handleChange} />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="newPassword" className="field-label">New password</label>
+                                        <input id="newPassword" name="newPassword" type="password" autoComplete="new-password" required className="input" value={formData.newPassword} onChange={handleChange} />
+                                    </div>
+                                </>
+                            )}
 
-                        {(view !== 'login' && view !== 'register') && (
-                            <button
-                                type="button"
-                                onClick={() => { setView('login'); setError(''); setSuccessMsg(''); }}
-                                className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-border rounded-xl shadow-sm text-sm font-medium text-foreground hover:bg-muted focus:outline-none transition-colors"
-                            >
-                                <ArrowLeft className="w-4 h-4" /> Back to Login
+                            <button type="submit" disabled={loading} className="btn btn-primary w-full">
+                                {loading ? 'Please wait' : view === 'login' ? 'Sign in' : view === 'forgot-password' ? 'Send code' : 'Change password'}
                             </button>
-                        )}
-                    </div>
-                </form>
 
-                {(view === 'login' || view === 'register') && (
-                    <div className="text-center mt-4">
-                        <button
-                            onClick={() => { setView(view === 'login' ? 'register' : 'login'); setError(''); setSuccessMsg(''); }}
-                            className="text-sm text-indigo-500 hover:text-indigo-400 font-medium transition-colors"
-                        >
-                            {view === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
-                        </button>
+                            {view === 'login' ? (
+                                <button type="button" onClick={handleGoogleLogin} className="btn btn-secondary w-full">
+                                    <svg className="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24">
+                                        <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7Z" />
+                                        <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z" />
+                                        <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
+                                        <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.8 3.6-4.9 6.7-4.9Z" />
+                                    </svg>
+                                    Sign in with Google
+                                </button>
+                            ) : (
+                                <button type="button" onClick={() => goTo('login')} className="btn btn-ghost w-full">
+                                    <ArrowLeft className="h-4 w-4" /> Back to sign in
+                                </button>
+                            )}
+                        </form>
                     </div>
-                )}
+
+                    <p className="mt-4 text-xs text-muted-foreground">
+                        Accounts are created by your bank's SentinelPay admin. There is no public sign-up.
+                    </p>
+
+                    {import.meta.env.DEV && view === 'login' && (
+                        <div className="mt-4 rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+                            <div className="mb-2">Development build: sign in with the seeded admin account (admin@sentinelpay.io).</div>
+                            <button type="button" onClick={signInAsSeededAdmin} disabled={loading} className="btn btn-secondary btn-sm">
+                                Sign in as seeded admin
+                            </button>
+                        </div>
+                    )}
+                </div>
             </div>
+
+            <footer className="flex justify-center gap-4 px-4 py-4 text-xs text-muted-foreground">
+                <Link to="/privacy" className="hover:text-foreground">Privacy policy</Link>
+                <Link to="/terms" className="hover:text-foreground">Terms and conditions</Link>
+            </footer>
         </div>
     );
 };

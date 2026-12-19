@@ -1,4 +1,4 @@
-"""Anomalyze ML Service - Kafka Consumer for Transaction Processing"""
+"""SentinelPay ML Service - Kafka Consumer for Transaction Processing"""
 import json
 import asyncio
 from datetime import datetime

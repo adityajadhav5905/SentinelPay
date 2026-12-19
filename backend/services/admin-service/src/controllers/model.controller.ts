@@ -3,7 +3,8 @@ import { prisma } from '@sentinelpay/database';
 import { sendKafkaMessage } from '../kafka/producer';
 import axios from 'axios';
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://ml-service:8000';
+// 127.0.0.1, not localhost: uvicorn listens on IPv4 only and Node may resolve localhost to ::1.
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
 
 export const listModels = async (req: Request, res: Response) => {
     try {
@@ -13,7 +14,7 @@ export const listModels = async (req: Request, res: Response) => {
             const response = await axios.get(`${ML_SERVICE_URL}/v1/health`, { timeout: 5000 });
             mlServiceInfo = response.data;
         } catch (e) {
-            console.log('ML service not reachable, using fallback');
+            console.log('ML service not reachable');
         }
 
         // Get model artifacts from database
@@ -22,17 +23,16 @@ export const listModels = async (req: Request, res: Response) => {
             take: 10
         });
 
-        // If no models in DB, return default info
+        // No saved model artifacts: report only what the ML service says. Never invent values.
         if (models.length === 0) {
             res.json({
                 activeModel: {
                     type: 'isolation_forest',
-                    version: mlServiceInfo?.model_version || 'v2.1',
+                    version: mlServiceInfo?.model_version ?? null,
                     status: mlServiceInfo?.status === 'healthy' ? 'ACTIVE' : 'UNKNOWN',
-                    isLoaded: mlServiceInfo?.model_loaded || false,
-                    features: mlServiceInfo?.features_count || 11,
-                    lastTrained: new Date().toISOString(),
-                    accuracy: 0.94
+                    isLoaded: Boolean(mlServiceInfo?.model_version),
+                    lastTrained: null,
+                    accuracy: null
                 },
                 history: [],
                 mlServiceStatus: mlServiceInfo?.status || 'unknown'

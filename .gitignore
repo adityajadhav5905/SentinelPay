@@ -42,3 +42,6 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+# Supervised dataset (148 MB, over GitHub limit). Reference data is built from it:
+#   node backend/packages/database/scripts/build-reference.js
+dataset/

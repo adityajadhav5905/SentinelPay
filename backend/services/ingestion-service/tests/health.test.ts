@@ -1,52 +1,35 @@
-// Simple unit test for validators - avoids complex app initialization
+// Unit tests for the transaction validator (no infrastructure needed)
 import { TransactionSchema } from '../src/api/validators';
 
+const valid = {
+    txId: 'tx_123',
+    customerId: 'C0042',
+    merchantId: 30,
+    amount: 143.44,
+    currency: 'USD',
+    channel: 'POS',
+    deviceId: 'dev_81',
+};
+
 describe('Transaction Validator', () => {
-    it('should validate a valid transaction', () => {
-        const validTx = {
-            txId: 'tx_123',
-            amount: 100.50,
-            currency: 'USD',
-            userId: 'user_abc',
-            merchant: 'Test Store',
-        };
-
-        const result = TransactionSchema.safeParse(validTx);
-        expect(result.success).toBe(true);
+    it('accepts a valid payment', () => {
+        expect(TransactionSchema.safeParse(valid).success).toBe(true);
     });
 
-    it('should reject invalid transaction (negative amount)', () => {
-        const invalidTx = {
-            txId: 'tx_123',
-            amount: -50,
-            currency: 'USD',
-            userId: 'user_abc',
-        };
-
-        const result = TransactionSchema.safeParse(invalidTx);
-        expect(result.success).toBe(false);
+    it('rejects a negative amount', () => {
+        expect(TransactionSchema.safeParse({ ...valid, amount: -50 }).success).toBe(false);
     });
 
-    it('should reject invalid transaction (missing userId)', () => {
-        const invalidTx = {
-            txId: 'tx_123',
-            amount: 100,
-            currency: 'USD',
-        };
-
-        const result = TransactionSchema.safeParse(invalidTx);
-        expect(result.success).toBe(false);
+    it('rejects a malformed customer id', () => {
+        expect(TransactionSchema.safeParse({ ...valid, customerId: 'user_abc' }).success).toBe(false);
     });
 
-    it('should add default timestamp if not provided', () => {
-        const txWithoutTimestamp = {
-            txId: 'tx_123',
-            amount: 100,
-            currency: 'USD',
-            userId: 'user_abc',
-        };
+    it('rejects an unknown channel', () => {
+        expect(TransactionSchema.safeParse({ ...valid, channel: 'Fax' }).success).toBe(false);
+    });
 
-        const result = TransactionSchema.parse(txWithoutTimestamp);
-        expect(result.timestamp).toBeDefined();
+    it('defaults simulator ground truth fields', () => {
+        const r = TransactionSchema.parse({ ...valid, sim: {} });
+        expect(r.sim).toEqual({ scenario: 'NORMAL', isFraud: false });
     });
 });

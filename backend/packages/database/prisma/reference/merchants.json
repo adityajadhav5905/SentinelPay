@@ -1,0 +1,1802 @@
+[
+ {
+  "id": 0,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 37.45,
+  "y": 95.07,
+  "name": "FuelPoint #000"
+ },
+ {
+  "id": 1,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 59.87,
+  "y": 15.6,
+  "name": "QuickRemit #001"
+ },
+ {
+  "id": 2,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 10,
+  "y": 45.92,
+  "name": "GoldCraft #002"
+ },
+ {
+  "id": 3,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 60.11,
+  "y": 70.81,
+  "name": "PayWallet #003"
+ },
+ {
+  "id": 4,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 5.64,
+  "y": 72.2,
+  "name": "PayWallet #004"
+ },
+ {
+  "id": 5,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 0.08,
+  "y": 99.22,
+  "name": "FreshBasket #005"
+ },
+ {
+  "id": 6,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 30.42,
+  "y": 52.48,
+  "name": "CityMart #006"
+ },
+ {
+  "id": 7,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 29.12,
+  "y": 61.19,
+  "name": "StyleHub #007"
+ },
+ {
+  "id": 8,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 4.67,
+  "y": 97.38,
+  "name": "QuickRemit #008"
+ },
+ {
+  "id": 9,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 38.25,
+  "y": 98.32,
+  "name": "CityMart #009"
+ },
+ {
+  "id": 10,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 4.65,
+  "y": 60.75,
+  "name": "GoldCraft #010"
+ },
+ {
+  "id": 11,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 45.05,
+  "y": 1.33,
+  "name": "CityMart #011"
+ },
+ {
+  "id": 12,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 96.56,
+  "y": 80.84,
+  "name": "CityMart #012"
+ },
+ {
+  "id": 13,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 1.6,
+  "y": 23.09,
+  "name": "TechZone #013"
+ },
+ {
+  "id": 14,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 61,
+  "y": 83.32,
+  "name": "QuickRemit #014"
+ },
+ {
+  "id": 15,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 90.93,
+  "y": 25.88,
+  "name": "FuelPoint #015"
+ },
+ {
+  "id": 16,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 75.54,
+  "y": 42.52,
+  "name": "PayWallet #016"
+ },
+ {
+  "id": 17,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 54.67,
+  "y": 18.49,
+  "name": "BiteBox #017"
+ },
+ {
+  "id": 18,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 77.51,
+  "y": 93.95,
+  "name": "LuckyBet #018"
+ },
+ {
+  "id": 19,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 59.79,
+  "y": 92.19,
+  "name": "FuelPoint #019"
+ },
+ {
+  "id": 20,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 57.04,
+  "y": 52.08,
+  "name": "FuelPoint #020"
+ },
+ {
+  "id": 21,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 84.45,
+  "y": 74.73,
+  "name": "GoldCraft #021"
+ },
+ {
+  "id": 22,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 58.68,
+  "y": 96.53,
+  "name": "CityMart #022"
+ },
+ {
+  "id": 23,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 29.63,
+  "y": 16.53,
+  "name": "CityMart #023"
+ },
+ {
+  "id": 24,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 98.69,
+  "y": 77.22,
+  "name": "FuelPoint #024"
+ },
+ {
+  "id": 25,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 0.55,
+  "y": 81.55,
+  "name": "FreshBasket #025"
+ },
+ {
+  "id": 26,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 71.13,
+  "y": 79.02,
+  "name": "GoldCraft #026"
+ },
+ {
+  "id": 27,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 92.63,
+  "y": 65.11,
+  "name": "TechZone #027"
+ },
+ {
+  "id": 28,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 85,
+  "y": 44.95,
+  "name": "FreshBasket #028"
+ },
+ {
+  "id": 29,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 6.36,
+  "y": 31.1,
+  "name": "FuelPoint #029"
+ },
+ {
+  "id": 30,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 66.59,
+  "y": 59.13,
+  "name": "PayWallet #030"
+ },
+ {
+  "id": 31,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 88.72,
+  "y": 47.22,
+  "name": "GoldCraft #031"
+ },
+ {
+  "id": 32,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 97.17,
+  "y": 84.89,
+  "name": "GoldCraft #032"
+ },
+ {
+  "id": 33,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 56.13,
+  "y": 77.1,
+  "name": "TechZone #033"
+ },
+ {
+  "id": 34,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 4.04,
+  "y": 71.07,
+  "name": "StyleHub #034"
+ },
+ {
+  "id": 35,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 2.54,
+  "y": 10.79,
+  "name": "TechZone #035"
+ },
+ {
+  "id": 36,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 47.54,
+  "y": 56.33,
+  "name": "LuckyBet #036"
+ },
+ {
+  "id": 37,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 90.76,
+  "y": 24.93,
+  "name": "LuckyBet #037"
+ },
+ {
+  "id": 38,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 94.29,
+  "y": 59.89,
+  "name": "QuickRemit #038"
+ },
+ {
+  "id": 39,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 16.12,
+  "y": 92.97,
+  "name": "CityMart #039"
+ },
+ {
+  "id": 40,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 10.55,
+  "y": 45.65,
+  "name": "LuckyBet #040"
+ },
+ {
+  "id": 41,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 89.26,
+  "y": 53.93,
+  "name": "StyleHub #041"
+ },
+ {
+  "id": 42,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 12.21,
+  "y": 35.63,
+  "name": "FreshBasket #042"
+ },
+ {
+  "id": 43,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 27.21,
+  "y": 64.77,
+  "name": "CityMart #043"
+ },
+ {
+  "id": 44,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 81.8,
+  "y": 86.07,
+  "name": "TechZone #044"
+ },
+ {
+  "id": 45,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 16.47,
+  "y": 53.41,
+  "name": "GoldCraft #045"
+ },
+ {
+  "id": 46,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 69.24,
+  "y": 26.94,
+  "name": "FuelPoint #046"
+ },
+ {
+  "id": 47,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 94.29,
+  "y": 32.32,
+  "name": "FuelPoint #047"
+ },
+ {
+  "id": 48,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 70.3,
+  "y": 36.36,
+  "name": "FreshBasket #048"
+ },
+ {
+  "id": 49,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 25.39,
+  "y": 24.69,
+  "name": "TechZone #049"
+ },
+ {
+  "id": 50,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 49.72,
+  "y": 30.09,
+  "name": "FreshBasket #050"
+ },
+ {
+  "id": 51,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 99.77,
+  "y": 26.68,
+  "name": "BiteBox #051"
+ },
+ {
+  "id": 52,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 50.27,
+  "y": 5.15,
+  "name": "GoldCraft #052"
+ },
+ {
+  "id": 53,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 34.51,
+  "y": 63.44,
+  "name": "BiteBox #053"
+ },
+ {
+  "id": 54,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 53.09,
+  "y": 44.78,
+  "name": "PayWallet #054"
+ },
+ {
+  "id": 55,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 24.21,
+  "y": 67.21,
+  "name": "FuelPoint #055"
+ },
+ {
+  "id": 56,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 23.76,
+  "y": 72.82,
+  "name": "FuelPoint #056"
+ },
+ {
+  "id": 57,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 47.03,
+  "y": 98.34,
+  "name": "PayWallet #057"
+ },
+ {
+  "id": 58,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 53.58,
+  "y": 9.03,
+  "name": "FreshBasket #058"
+ },
+ {
+  "id": 59,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 15.07,
+  "y": 50.82,
+  "name": "QuickRemit #059"
+ },
+ {
+  "id": 60,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 59.09,
+  "y": 67.76,
+  "name": "QuickRemit #060"
+ },
+ {
+  "id": 61,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 71.11,
+  "y": 80.95,
+  "name": "LuckyBet #061"
+ },
+ {
+  "id": 62,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 64.52,
+  "y": 17.44,
+  "name": "FreshBasket #062"
+ },
+ {
+  "id": 63,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 39.76,
+  "y": 51.78,
+  "name": "FuelPoint #063"
+ },
+ {
+  "id": 64,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 13.75,
+  "y": 34.11,
+  "name": "CityMart #064"
+ },
+ {
+  "id": 65,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 20.91,
+  "y": 54.14,
+  "name": "StyleHub #065"
+ },
+ {
+  "id": 66,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 25.79,
+  "y": 66,
+  "name": "StyleHub #066"
+ },
+ {
+  "id": 67,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 98.22,
+  "y": 51.66,
+  "name": "FreshBasket #067"
+ },
+ {
+  "id": 68,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 24.19,
+  "y": 9.31,
+  "name": "GoldCraft #068"
+ },
+ {
+  "id": 69,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 90.04,
+  "y": 63.31,
+  "name": "CityMart #069"
+ },
+ {
+  "id": 70,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 27.89,
+  "y": 70.04,
+  "name": "QuickRemit #070"
+ },
+ {
+  "id": 71,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 85.63,
+  "y": 40.45,
+  "name": "FreshBasket #071"
+ },
+ {
+  "id": 72,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 64.2,
+  "y": 8.41,
+  "name": "FuelPoint #072"
+ },
+ {
+  "id": 73,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 78.53,
+  "y": 66.9,
+  "name": "QuickRemit #073"
+ },
+ {
+  "id": 74,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 37.23,
+  "y": 94.01,
+  "name": "CityMart #074"
+ },
+ {
+  "id": 75,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 0.51,
+  "y": 16.08,
+  "name": "BiteBox #075"
+ },
+ {
+  "id": 76,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 48.56,
+  "y": 44.84,
+  "name": "CityMart #076"
+ },
+ {
+  "id": 77,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 17.59,
+  "y": 1.81,
+  "name": "GoldCraft #077"
+ },
+ {
+  "id": 78,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 17.88,
+  "y": 36.65,
+  "name": "FuelPoint #078"
+ },
+ {
+  "id": 79,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 84.92,
+  "y": 65.76,
+  "name": "FreshBasket #079"
+ },
+ {
+  "id": 80,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 54.25,
+  "y": 50.88,
+  "name": "PayWallet #080"
+ },
+ {
+  "id": 81,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 26.52,
+  "y": 24.4,
+  "name": "PayWallet #081"
+ },
+ {
+  "id": 82,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 97.89,
+  "y": 48.67,
+  "name": "FuelPoint #082"
+ },
+ {
+  "id": 83,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 63.11,
+  "y": 79.48,
+  "name": "FreshBasket #083"
+ },
+ {
+  "id": 84,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 57.69,
+  "y": 49.25,
+  "name": "GoldCraft #084"
+ },
+ {
+  "id": 85,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 23.02,
+  "y": 49.92,
+  "name": "LuckyBet #085"
+ },
+ {
+  "id": 86,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 2.43,
+  "y": 64.55,
+  "name": "FreshBasket #086"
+ },
+ {
+  "id": 87,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 99.46,
+  "y": 46.99,
+  "name": "GoldCraft #087"
+ },
+ {
+  "id": 88,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 88.35,
+  "y": 74.77,
+  "name": "GoldCraft #088"
+ },
+ {
+  "id": 89,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 92.83,
+  "y": 42.82,
+  "name": "GoldCraft #089"
+ },
+ {
+  "id": 90,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 57.23,
+  "y": 98.03,
+  "name": "LuckyBet #090"
+ },
+ {
+  "id": 91,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 29.44,
+  "y": 38.51,
+  "name": "TechZone #091"
+ },
+ {
+  "id": 92,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 26.85,
+  "y": 48.53,
+  "name": "BiteBox #092"
+ },
+ {
+  "id": 93,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 55.68,
+  "y": 93.62,
+  "name": "StyleHub #093"
+ },
+ {
+  "id": 94,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 93,
+  "y": 7.04,
+  "name": "BiteBox #094"
+ },
+ {
+  "id": 95,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 61.5,
+  "y": 99.01,
+  "name": "BiteBox #095"
+ },
+ {
+  "id": 96,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 25.42,
+  "y": 29.53,
+  "name": "StyleHub #096"
+ },
+ {
+  "id": 97,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 74.08,
+  "y": 69.7,
+  "name": "PayWallet #097"
+ },
+ {
+  "id": 98,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 35.95,
+  "y": 29.36,
+  "name": "TechZone #098"
+ },
+ {
+  "id": 99,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 41.98,
+  "y": 25.62,
+  "name": "FuelPoint #099"
+ },
+ {
+  "id": 100,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 91.32,
+  "y": 51.13,
+  "name": "CityMart #100"
+ },
+ {
+  "id": 101,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 62.79,
+  "y": 19.43,
+  "name": "FuelPoint #101"
+ },
+ {
+  "id": 102,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 70.2,
+  "y": 79.58,
+  "name": "QuickRemit #102"
+ },
+ {
+  "id": 103,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 33.8,
+  "y": 37.56,
+  "name": "BiteBox #103"
+ },
+ {
+  "id": 104,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 43.85,
+  "y": 67.2,
+  "name": "QuickRemit #104"
+ },
+ {
+  "id": 105,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 46.56,
+  "y": 54.26,
+  "name": "PayWallet #105"
+ },
+ {
+  "id": 106,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 59.08,
+  "y": 3.05,
+  "name": "LuckyBet #106"
+ },
+ {
+  "id": 107,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 3.88,
+  "y": 30.33,
+  "name": "GoldCraft #107"
+ },
+ {
+  "id": 108,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 52.22,
+  "y": 77,
+  "name": "GoldCraft #108"
+ },
+ {
+  "id": 109,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 45.73,
+  "y": 84.2,
+  "name": "LuckyBet #109"
+ },
+ {
+  "id": 110,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 41.14,
+  "y": 69.95,
+  "name": "FuelPoint #110"
+ },
+ {
+  "id": 111,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 72.61,
+  "y": 97.59,
+  "name": "StyleHub #111"
+ },
+ {
+  "id": 112,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 32.3,
+  "y": 79.52,
+  "name": "QuickRemit #112"
+ },
+ {
+  "id": 113,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 43.9,
+  "y": 7.85,
+  "name": "GoldCraft #113"
+ },
+ {
+  "id": 114,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 18.43,
+  "y": 8.09,
+  "name": "CityMart #114"
+ },
+ {
+  "id": 115,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 68.85,
+  "y": 5.82,
+  "name": "StyleHub #115"
+ },
+ {
+  "id": 116,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 15.64,
+  "y": 25.02,
+  "name": "PayWallet #116"
+ },
+ {
+  "id": 117,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 71.46,
+  "y": 66.02,
+  "name": "GoldCraft #117"
+ },
+ {
+  "id": 118,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 63.83,
+  "y": 51.67,
+  "name": "GoldCraft #118"
+ },
+ {
+  "id": 119,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 61.17,
+  "y": 41.96,
+  "name": "StyleHub #119"
+ },
+ {
+  "id": 120,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 35.6,
+  "y": 75.78,
+  "name": "CityMart #120"
+ },
+ {
+  "id": 121,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 34.19,
+  "y": 9.18,
+  "name": "FreshBasket #121"
+ },
+ {
+  "id": 122,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 31.14,
+  "y": 97.95,
+  "name": "GoldCraft #122"
+ },
+ {
+  "id": 123,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 47.42,
+  "y": 9.78,
+  "name": "GoldCraft #123"
+ },
+ {
+  "id": 124,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 47.35,
+  "y": 17.32,
+  "name": "GoldCraft #124"
+ },
+ {
+  "id": 125,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 39.85,
+  "y": 61.59,
+  "name": "GoldCraft #125"
+ },
+ {
+  "id": 126,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 88.67,
+  "y": 26.09,
+  "name": "StyleHub #126"
+ },
+ {
+  "id": 127,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 62.59,
+  "y": 50.31,
+  "name": "FreshBasket #127"
+ },
+ {
+  "id": 128,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 53.94,
+  "y": 68.4,
+  "name": "FuelPoint #128"
+ },
+ {
+  "id": 129,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 94.39,
+  "y": 94.43,
+  "name": "LuckyBet #129"
+ },
+ {
+  "id": 130,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 57.55,
+  "y": 38.82,
+  "name": "FreshBasket #130"
+ },
+ {
+  "id": 131,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 45.83,
+  "y": 54.56,
+  "name": "GoldCraft #131"
+ },
+ {
+  "id": 132,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 62.59,
+  "y": 82.04,
+  "name": "FuelPoint #132"
+ },
+ {
+  "id": 133,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 90.54,
+  "y": 19.58,
+  "name": "BiteBox #133"
+ },
+ {
+  "id": 134,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 3.9,
+  "y": 61.83,
+  "name": "TechZone #134"
+ },
+ {
+  "id": 135,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 7.12,
+  "y": 31.9,
+  "name": "StyleHub #135"
+ },
+ {
+  "id": 136,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 68.16,
+  "y": 34.06,
+  "name": "QuickRemit #136"
+ },
+ {
+  "id": 137,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 28.19,
+  "y": 11.82,
+  "name": "GoldCraft #137"
+ },
+ {
+  "id": 138,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 34.83,
+  "y": 93.66,
+  "name": "FuelPoint #138"
+ },
+ {
+  "id": 139,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 73.51,
+  "y": 80.35,
+  "name": "CityMart #139"
+ },
+ {
+  "id": 140,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 54.8,
+  "y": 42.35,
+  "name": "FuelPoint #140"
+ },
+ {
+  "id": 141,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 80.68,
+  "y": 99.05,
+  "name": "LuckyBet #141"
+ },
+ {
+  "id": 142,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 37.2,
+  "y": 77.64,
+  "name": "FuelPoint #142"
+ },
+ {
+  "id": 143,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 86.71,
+  "y": 56.19,
+  "name": "FreshBasket #143"
+ },
+ {
+  "id": 144,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 67.98,
+  "y": 73.99,
+  "name": "QuickRemit #144"
+ },
+ {
+  "id": 145,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 10.31,
+  "y": 90.26,
+  "name": "LuckyBet #145"
+ },
+ {
+  "id": 146,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 82.65,
+  "y": 32,
+  "name": "QuickRemit #146"
+ },
+ {
+  "id": 147,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 38.92,
+  "y": 1.08,
+  "name": "CityMart #147"
+ },
+ {
+  "id": 148,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 84.71,
+  "y": 35.49,
+  "name": "LuckyBet #148"
+ },
+ {
+  "id": 149,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 57.34,
+  "y": 63.18,
+  "name": "GoldCraft #149"
+ },
+ {
+  "id": 150,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 9.17,
+  "y": 60.24,
+  "name": "LuckyBet #150"
+ },
+ {
+  "id": 151,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 67.25,
+  "y": 75.24,
+  "name": "TechZone #151"
+ },
+ {
+  "id": 152,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 78.13,
+  "y": 11.35,
+  "name": "GoldCraft #152"
+ },
+ {
+  "id": 153,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 49.44,
+  "y": 5.76,
+  "name": "StyleHub #153"
+ },
+ {
+  "id": 154,
+  "mcc": 5814,
+  "category": "Fast Food",
+  "highRiskMcc": false,
+  "x": 44.15,
+  "y": 88.77,
+  "name": "BiteBox #154"
+ },
+ {
+  "id": 155,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 96.87,
+  "y": 68.8,
+  "name": "StyleHub #155"
+ },
+ {
+  "id": 156,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 61.82,
+  "y": 10.11,
+  "name": "TechZone #156"
+ },
+ {
+  "id": 157,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 42.61,
+  "y": 22.26,
+  "name": "CityMart #157"
+ },
+ {
+  "id": 158,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 82.19,
+  "y": 70.62,
+  "name": "GoldCraft #158"
+ },
+ {
+  "id": 159,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 51.33,
+  "y": 23.32,
+  "name": "FuelPoint #159"
+ },
+ {
+  "id": 160,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 37.43,
+  "y": 37.06,
+  "name": "LuckyBet #160"
+ },
+ {
+  "id": 161,
+  "mcc": 7995,
+  "category": "Gambling",
+  "highRiskMcc": true,
+  "x": 23.67,
+  "y": 90.77,
+  "name": "LuckyBet #161"
+ },
+ {
+  "id": 162,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 35.02,
+  "y": 70.82,
+  "name": "QuickRemit #162"
+ },
+ {
+  "id": 163,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 77.71,
+  "y": 55.84,
+  "name": "StyleHub #163"
+ },
+ {
+  "id": 164,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 90.64,
+  "y": 11.12,
+  "name": "QuickRemit #164"
+ },
+ {
+  "id": 165,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 25.37,
+  "y": 40.52,
+  "name": "StyleHub #165"
+ },
+ {
+  "id": 166,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 74.1,
+  "y": 76.72,
+  "name": "CityMart #166"
+ },
+ {
+  "id": 167,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 74.42,
+  "y": 68.1,
+  "name": "CityMart #167"
+ },
+ {
+  "id": 168,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 37.49,
+  "y": 28.57,
+  "name": "FuelPoint #168"
+ },
+ {
+  "id": 169,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 52.84,
+  "y": 43.63,
+  "name": "StyleHub #169"
+ },
+ {
+  "id": 170,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 1.22,
+  "y": 96.99,
+  "name": "GoldCraft #170"
+ },
+ {
+  "id": 171,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 4.34,
+  "y": 92.46,
+  "name": "GoldCraft #171"
+ },
+ {
+  "id": 172,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 25.3,
+  "y": 69.54,
+  "name": "CityMart #172"
+ },
+ {
+  "id": 173,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 52.31,
+  "y": 62.94,
+  "name": "FreshBasket #173"
+ },
+ {
+  "id": 174,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 62.76,
+  "y": 58.43,
+  "name": "TechZone #174"
+ },
+ {
+  "id": 175,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 4.54,
+  "y": 28.1,
+  "name": "FuelPoint #175"
+ },
+ {
+  "id": 176,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 39.45,
+  "y": 10.68,
+  "name": "GoldCraft #176"
+ },
+ {
+  "id": 177,
+  "mcc": 5691,
+  "category": "Clothing Stores",
+  "highRiskMcc": false,
+  "x": 27.74,
+  "y": 18.81,
+  "name": "StyleHub #177"
+ },
+ {
+  "id": 178,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 38.83,
+  "y": 22.94,
+  "name": "GoldCraft #178"
+ },
+ {
+  "id": 179,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 97.44,
+  "y": 98.62,
+  "name": "PayWallet #179"
+ },
+ {
+  "id": 180,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 3.23,
+  "y": 27.98,
+  "name": "GoldCraft #180"
+ },
+ {
+  "id": 181,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 81.38,
+  "y": 68.47,
+  "name": "QuickRemit #181"
+ },
+ {
+  "id": 182,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 82.25,
+  "y": 94.98,
+  "name": "GoldCraft #182"
+ },
+ {
+  "id": 183,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 61.34,
+  "y": 41.82,
+  "name": "FuelPoint #183"
+ },
+ {
+  "id": 184,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 87.67,
+  "y": 55.16,
+  "name": "GoldCraft #184"
+ },
+ {
+  "id": 185,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 2.64,
+  "y": 37.65,
+  "name": "FreshBasket #185"
+ },
+ {
+  "id": 186,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 48.04,
+  "y": 98.53,
+  "name": "GoldCraft #186"
+ },
+ {
+  "id": 187,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 74.96,
+  "y": 39.3,
+  "name": "FreshBasket #187"
+ },
+ {
+  "id": 188,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 83.83,
+  "y": 46.87,
+  "name": "QuickRemit #188"
+ },
+ {
+  "id": 189,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 13.39,
+  "y": 1.37,
+  "name": "TechZone #189"
+ },
+ {
+  "id": 190,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 86.47,
+  "y": 81.29,
+  "name": "GoldCraft #190"
+ },
+ {
+  "id": 191,
+  "mcc": 5944,
+  "category": "Jewelry",
+  "highRiskMcc": true,
+  "x": 99.66,
+  "y": 55.54,
+  "name": "GoldCraft #191"
+ },
+ {
+  "id": 192,
+  "mcc": 4829,
+  "category": "Money Transfer",
+  "highRiskMcc": false,
+  "x": 72.61,
+  "y": 75.71,
+  "name": "QuickRemit #192"
+ },
+ {
+  "id": 193,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 24.73,
+  "y": 45.05,
+  "name": "FreshBasket #193"
+ },
+ {
+  "id": 194,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 95.41,
+  "y": 60.62,
+  "name": "FreshBasket #194"
+ },
+ {
+  "id": 195,
+  "mcc": 5541,
+  "category": "Gas Stations",
+  "highRiskMcc": false,
+  "x": 67.17,
+  "y": 61.81,
+  "name": "FuelPoint #195"
+ },
+ {
+  "id": 196,
+  "mcc": 6051,
+  "category": "Digital Wallets",
+  "highRiskMcc": true,
+  "x": 2.22,
+  "y": 49.82,
+  "name": "PayWallet #196"
+ },
+ {
+  "id": 197,
+  "mcc": 5411,
+  "category": "Grocery Stores",
+  "highRiskMcc": false,
+  "x": 77.23,
+  "y": 52.02,
+  "name": "FreshBasket #197"
+ },
+ {
+  "id": 198,
+  "mcc": 5311,
+  "category": "Department Stores",
+  "highRiskMcc": false,
+  "x": 55.19,
+  "y": 56.09,
+  "name": "CityMart #198"
+ },
+ {
+  "id": 199,
+  "mcc": 5732,
+  "category": "Electronics",
+  "highRiskMcc": false,
+  "x": 59,
+  "y": 48,
+  "name": "TechZone #199"
+ }
+]

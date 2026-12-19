@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { register, login, getProfile, googleAuth, googleCallback, verifyRegistration, forgotPassword, resetPassword, impersonateUser, updatePhone } from '../controllers/auth.controller';
+import { login, getProfile, googleAuth, googleCallback, forgotPassword, resetPassword, impersonateUser, updatePhone } from '../controllers/auth.controller';
 import { requireAuth, requireAdmin } from '../middleware/auth.middleware';
 
 const router = Router();
@@ -34,40 +34,7 @@ const router = Router();
  */
 router.post('/auth/login', login);
 
-/**
- * @swagger
- * /auth/register:
- *   post:
- *     summary: Register a new user
- *     tags: [Auth]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - email
- *               - password
- *               - name
- *             properties:
- *               email:
- *                 type: string
- *                 format: email
- *               password:
- *                 type: string
- *                 format: password
- *               name:
- *                 type: string
- *     responses:
- *       201:
- *         description: User created successfully
- *       400:
- *         description: User already exists
- */
-router.post('/auth/register', register);
 
-router.post('/auth/verify-registration', verifyRegistration);
 router.post('/auth/forgot-password', forgotPassword);
 router.post('/auth/reset-password', resetPassword);
 router.post('/auth/admin/users/:id/impersonate', requireAdmin, impersonateUser);

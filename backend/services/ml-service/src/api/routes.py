@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Enhanced API Routes
+SentinelPay ML Service - Enhanced API Routes
 
 Production-grade REST API with:
 - User-specific profile endpoints

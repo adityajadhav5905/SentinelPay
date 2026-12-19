@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Main FastAPI Application
+SentinelPay ML Service - Main FastAPI Application
 
 This is the entry point for the ML service. It provides:
 - Health check endpoint
@@ -161,7 +161,7 @@ async def lifespan(app: FastAPI):
 
 # Create FastAPI app
 app = FastAPI(
-    title="Anomalyze ML Service",
+    title="SentinelPay ML Service",
     description="Machine Learning service for real-time anomaly detection",
     version="0.1.0",
     lifespan=lifespan,
@@ -184,7 +184,7 @@ app.include_router(router)
 async def root():
     """Root endpoint."""
     return {
-        "service": "Anomalyze ML Service",
+        "service": "SentinelPay ML Service",
         "version": "0.1.0",
         "docs": "/docs"
     }

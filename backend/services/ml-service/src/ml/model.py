@@ -1,5 +1,5 @@
 """
-Anomalyze ML Service - Enhanced Isolation Forest Model
+SentinelPay ML Service - Enhanced Isolation Forest Model
 
 This module wraps the Isolation Forest model with:
 - Support for 10 user-specific features

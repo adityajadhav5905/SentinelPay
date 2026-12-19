@@ -7,7 +7,7 @@ import { sendWebhookNotification } from '../services/webhook.service';
 import { makeCallNotification } from '../services/call.service';
 import { evaluateCallRules } from '../services/call-rules';
 import { shouldSendAlert } from '../services/deduplication.service';
-import { getUserContext, canSendNotification } from '../services/subscription.service';
+import { getUserContext, canSendNotification } from '../services/user-context.service';
 import {
   addAnomalyToBatch,
   onBatchFlush,
@@ -195,7 +195,7 @@ export const startKafkaConsumer = async () => {
       const endUserId = event.meta?.end_user_id;
       const batchId = event.meta?.batch_id;
 
-      console.log(`📢 Received anomaly event for Company ${userId} (End User: ${endUserId || 'N/A'}, Batch: ${batchId || 'realtime'})`);
+      console.log(`📢 Received anomaly event for account ${userId} (Customer: ${endUserId || 'N/A'}, Batch: ${batchId || 'realtime'})`);
 
       // 🛑 DEDUPLICATION CHECK
       const shouldSend = await shouldSendAlert(userId, txId);
@@ -266,7 +266,7 @@ export const startKafkaConsumer = async () => {
                 to: emailTo,
                 subject: `🚨 Anomaly Alert — ${severity} severity transaction detected`,
                 html,
-                body: `Anomaly detected for End User: ${endUserId || 'N/A'}. Amount: $${anomalyData.amount}. ${anomalyData.explanation}`,
+                body: `Suspicious transaction for customer ${endUserId || 'N/A'}. Amount: ₹${anomalyData.amount}. ${anomalyData.explanation}`,
               })
             );
             await prisma.notificationLog.create({
@@ -302,7 +302,7 @@ export const startKafkaConsumer = async () => {
           timestamp: new Date().toISOString(),
         });
 
-        console.log(`✅ Notifications processed for user: ${userId} (Plan: ${userContext.plan || 'unknown'})`);
+        console.log(`✅ Notifications processed for user: ${userId}`);
       } catch (err) {
         console.error(
           `❌ Failed processing notifications for user: ${userId}`,

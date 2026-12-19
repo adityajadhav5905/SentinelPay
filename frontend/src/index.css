@@ -1,17 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
 
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -25,228 +21,106 @@
 
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
-/* Light Mode (Default variables if not overridden, or explicit class) */
+/* Light */
 :root {
-  --background: #f8fafc;
-  /* Slate 50 */
-  --foreground: #0f172a;
-  /* Slate 900 */
-
+  --background: #f5f6f8;
+  --foreground: #14171c;
   --card: #ffffff;
-  --card-foreground: #0f172a;
-
+  --card-foreground: #14171c;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-
-  --primary: #4f46e5;
-  /* Indigo 600 */
+  --popover-foreground: #14171c;
+  --primary: #1d5bb8;
+  --primary-strong: #1d5bb8; /* filled buttons: 6.5:1 with white */
   --primary-foreground: #ffffff;
-
-  --secondary: #0ea5e9;
-  /* Sky 500 */
-  --secondary-foreground: #ffffff;
-
-  --accent: #06b6d4;
-  /* Cyan 500 */
-  --accent-foreground: #ffffff;
-
-  --muted: #f1f5f9;
-  /* Slate 100 */
-  --muted-foreground: #64748b;
-  /* Slate 500 */
-
-  --border: #e2e8f0;
-  /* Slate 200 */
-  --input: #e2e8f0;
-  --ring: #4f46e5;
+  --muted: #eef0f3;
+  --muted-foreground: #5a6371;
+  --border: #dfe3e8;
+  --input: #d3d8df;
+  --ring: #1d5bb8;
+  color-scheme: light;
 }
 
-/* Dark Mode Overrides */
+/* Dark */
 .dark {
-  --background: #0B0C15;
-  /* Deep dark blue/black */
-  --foreground: #FFFFFF;
-
-  --card: #141522;
-  --card-foreground: #FFFFFF;
-
-  --popover: #1A1D2D;
-  --popover-foreground: #FFFFFF;
-
-  --primary: #6366f1;
-  /* Indigo 500 */
-  --primary-foreground: #FFFFFF;
-
-  --secondary: #0ea5e9;
-  /* Sky 500 */
-  --secondary-foreground: #FFFFFF;
-
-  --accent: #22d3ee;
-  /* Cyan 400 */
-  --accent-foreground: #000000;
-
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-
-  --border: #1e293b;
-  --input: #1e293b;
-  --ring: #6366f1;
-}
-
-:root {
-  color-scheme: light dark;
+  --background: #0f1114;
+  --foreground: #e6e8eb;
+  --card: #16191d;
+  --card-foreground: #e6e8eb;
+  --popover: #1b1f24;
+  --popover-foreground: #e6e8eb;
+  --primary: #4a8ad8; /* links and focus: 5:1 on cards */
+  --primary-strong: #2f6fc0; /* filled buttons: 5:1 with white */
+  --primary-foreground: #ffffff;
+  --muted: #1e2227;
+  --muted-foreground: #98a1ad;
+  --border: #2a2f36;
+  --input: #343a42;
+  --ring: #4a8ad8;
+  color-scheme: dark;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 300ms;
 }
 
-@layer utilities {
-  .glass {
-    @apply bg-background/60 backdrop-blur-xl border border-border shadow-xl;
+@layer components {
+  .card {
+    @apply rounded-lg border border-border bg-card text-card-foreground;
   }
 
-  .glass-card {
-    @apply bg-card/80 backdrop-blur-xl border border-border/50 shadow-2xl rounded-2xl;
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply h-8 px-2.5 text-xs;
+  }
+  .btn-primary {
+    @apply border-(--primary-strong) bg-(--primary-strong) text-primary-foreground hover:brightness-110;
+  }
+  .btn-secondary {
+    @apply border-border bg-card text-foreground hover:bg-muted;
+  }
+  .btn-danger {
+    @apply border-red-600 bg-red-600 text-white hover:bg-red-700;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground;
   }
 
-  .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-400;
+  .input {
+    @apply h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60;
+  }
+  .field-label {
+    @apply mb-1 block text-xs font-medium text-muted-foreground;
   }
 
-  .glass-panel {
-    @apply bg-card/40 backdrop-blur-md border border-border/50 shadow-sm;
+  .badge {
+    @apply inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap;
   }
-}
 
-/* ─── Landing Page Premium Effects ─── */
-
-/* Dot-grid background pattern */
-.dot-grid {
-  background-image: radial-gradient(
-    circle,
-    var(--dot-color, rgba(99, 102, 241, 0.12)) 1px,
-    transparent 1px
-  );
-  background-size: 28px 28px;
-}
-.dark .dot-grid {
-  --dot-color: rgba(99, 102, 241, 0.18);
-}
-
-/* Animated gradient border (apply to a wrapper div) */
-.gradient-border-animated {
-  position: relative;
-  border-radius: 1rem;
-  overflow: hidden;
-}
-.gradient-border-animated::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: linear-gradient(
-    135deg,
-    #6366f1, #a855f7, #06b6d4, #6366f1
-  );
-  background-size: 300% 300%;
-  animation: gradient-shift 5s ease infinite;
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 1;
-}
-
-@keyframes gradient-shift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* Shimmer sweep */
-.shimmer {
-  position: relative;
-  overflow: hidden;
-}
-.shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    110deg,
-    transparent 25%,
-    rgba(255, 255, 255, 0.05) 37%,
-    transparent 63%
-  );
-  background-size: 200% 100%;
-  animation: shimmer-sweep 3s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes shimmer-sweep {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* Scan line for demo card */
-@keyframes scan-line {
-  0%   { top: 0; opacity: 1; }
-  85%  { opacity: 1; }
-  100% { top: 100%; opacity: 0; }
-}
-.scan-line::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(99, 102, 241, 0.6), transparent);
-  animation: scan-line 3s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Glow on hover */
-.glow-hover {
-  transition: box-shadow 0.3s ease;
-}
-.glow-hover:hover {
-  box-shadow:
-    0 0 20px rgba(99, 102, 241, 0.12),
-    0 0 60px rgba(99, 102, 241, 0.06);
-}
-.dark .glow-hover:hover {
-  box-shadow:
-    0 0 25px rgba(99, 102, 241, 0.2),
-    0 0 80px rgba(99, 102, 241, 0.08);
-}
-
-/* Pulsing ring */
-@keyframes pulse-ring {
-  0%   { transform: scale(1);   opacity: 0.7; }
-  70%  { transform: scale(1.4); opacity: 0; }
-  100% { transform: scale(1.4); opacity: 0; }
-}
-.pulse-ring::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  border: 2px solid currentColor;
-  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  .data-table {
+    @apply w-full text-left text-sm;
+  }
+  .data-table thead {
+    @apply border-b border-border bg-muted/60 text-xs font-medium text-muted-foreground;
+  }
+  .data-table th {
+    @apply px-4 py-2.5 font-medium;
+  }
+  .data-table td {
+    @apply px-4 py-2.5;
+  }
+  .data-table tbody tr {
+    @apply border-b border-border last:border-b-0;
+  }
 }

@@ -1,4 +1,4 @@
-"""Anomalyze ML Service - Kafka Producer for Anomaly Events"""
+"""SentinelPay ML Service - Kafka Producer for Anomaly Events"""
 import json
 from confluent_kafka import Producer
 import structlog

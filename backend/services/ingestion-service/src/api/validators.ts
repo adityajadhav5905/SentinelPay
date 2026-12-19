@@ -1,20 +1,27 @@
 import { z } from 'zod';
 
+/**
+ * A payment as the bank's channel sends it: raw attributes only.
+ * Everything else (MCC, locations, distance, hour, velocity, new device, ...)
+ * is derived by the ingestion service, mirroring dataset/FraudX_SimS.csv.
+ */
 export const TransactionSchema = z.object({
-    txId: z.string().min(1),
-    amount: z.number().positive(),
-    currency: z.string().length(3).toUpperCase(), // ISO 4217, e.g. "USD"
-    userId: z.string().optional(),
-    endUserId: z.string().optional(),
-    merchant: z.string().optional(),
-    timestamp: z.string().datetime({ offset: true }).optional().default(() => new Date().toISOString()),
-    location: z.string().optional(),
-    category: z.string().optional(),
+    txId: z.string().min(1).max(100),
+    customerId: z.string().regex(/^C\d{4}$/, 'customerId must look like C0042'),
+    merchantId: z.number().int().nonnegative(),
+    amount: z.number().positive().max(10_000_000),
+    currency: z.enum(['USD', 'EUR', 'GBP', 'INR']).default('USD'),
+    channel: z.enum(['POS', 'Mobile', 'Web']),
+    deviceId: z.string().min(1).max(100),
+    timestamp: z.string().datetime({ offset: true }).optional(), // defaults to now
+
+    // Ground truth, only sent by the simulator (used for evaluation, never for detection)
+    sim: z
+        .object({
+            scenario: z.string().max(40).default('NORMAL'),
+            isFraud: z.boolean().default(false),
+        })
+        .optional(),
 });
 
-export const BatchUploadSchema = z.object({
-    // We don't validate the file content here deep, just that it exists
-    // The controller checks `req.file`
-});
-
-export type Transaction = z.infer<typeof TransactionSchema>;
+export type TransactionInput = z.infer<typeof TransactionSchema>;
