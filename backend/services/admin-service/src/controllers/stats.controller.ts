@@ -9,7 +9,7 @@ export const getSystemStats = async (req: Request, res: Response) => {
 
         // 2. Transaction Stats
         const totalTransactions = await prisma.transaction.count();
-        const flaggedCount = await prisma.transaction.count({ where: { anomalySeverity: { not: null } } });
+        const flaggedCount = await prisma.transaction.count({ where: { flaggedAt: { not: null } } }); // held by risk routing
 
         // 3. Infrastructure Health
         let dbHealth = 'DOWN';
@@ -110,11 +110,11 @@ export const getChartData = async (req: Request, res: Response) => {
                 }
             });
 
-            // Flagged (anomaly) count for that day
+            // Held by risk routing (FLAGGED or BLOCKED) that day
             const flaggedCount = await prisma.transaction.count({
                 where: {
                     timestamp: { gte: startOfDay, lte: endOfDay },
-                    anomalySeverity: { not: null }
+                    flaggedAt: { not: null }
                 }
             });
 

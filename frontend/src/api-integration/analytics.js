@@ -8,6 +8,11 @@ export const analyticsApi = {
     getTransaction: async (id) => (await analyticsClient.get(`/transactions/${id}`)).data,
     labelTransaction: async (id, label, note) =>
         (await analyticsClient.patch(`/transactions/${id}/label`, { label, note })).data,
+    /** Record the customer's YES / NO reply to a "Was this you?" alert. */
+    recordCustomerReply: async (id, reply) =>
+        (await analyticsClient.post(`/transactions/${id}/customer-reply`, { reply })).data,
+    /** Ask the investigation agent to look at a payment again. */
+    requestInvestigation: async (id) => (await analyticsClient.post(`/transactions/${id}/investigate`)).data,
 
     listCustomers: async (params) => (await analyticsClient.get('/customers', { params })).data,
     getCustomer: async (id) => (await analyticsClient.get(`/customers/${id}`)).data,

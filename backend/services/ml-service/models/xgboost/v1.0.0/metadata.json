@@ -1,0 +1,868 @@
+{
+  "family": "xgboost",
+  "version": "v1.0.0",
+  "trained_at": "2026-12-20T11:05:29+00:00",
+  "depends_on": {
+    "isolation_forest": "v2.0.0"
+  },
+  "features": [
+    "log_amount",
+    "log_amount_to_avg",
+    "tx_count_1h",
+    "log_amount_24h",
+    "geo_distance",
+    "distance_from_last",
+    "log_minutes_since_last",
+    "travel_speed",
+    "visit_count_24h",
+    "is_new_device",
+    "is_night",
+    "high_risk_mcc",
+    "is_online",
+    "is_foreign_currency",
+    "anomaly_score"
+  ],
+  "params": {
+    "max_depth": 6,
+    "min_child_weight": 5,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "n_trees": 128,
+    "scale_pos_weight": 324.315,
+    "random_state": 42,
+    "xgboost": "3.4.1"
+  },
+  "grid": [
+    {
+      "max_depth": 3,
+      "min_child_weight": 1,
+      "best_iteration": 114,
+      "validation_pr_auc": 0.1333
+    },
+    {
+      "max_depth": 3,
+      "min_child_weight": 5,
+      "best_iteration": 88,
+      "validation_pr_auc": 0.1309
+    },
+    {
+      "max_depth": 4,
+      "min_child_weight": 1,
+      "best_iteration": 84,
+      "validation_pr_auc": 0.1442
+    },
+    {
+      "max_depth": 4,
+      "min_child_weight": 5,
+      "best_iteration": 136,
+      "validation_pr_auc": 0.1403
+    },
+    {
+      "max_depth": 6,
+      "min_child_weight": 1,
+      "best_iteration": 164,
+      "validation_pr_auc": 0.1477
+    },
+    {
+      "max_depth": 6,
+      "min_child_weight": 5,
+      "best_iteration": 127,
+      "validation_pr_auc": 0.1511
+    }
+  ],
+  "probability": "P(fraud), corrected for scale_pos_weight",
+  "dataset": {
+    "file": "FraudX_SimS.csv",
+    "sha256": "8b8e998c2cf99ed730e88f9ab840d3a8bfbcf55023d60e53a3ef57dac84a994f",
+    "rows": 713995,
+    "fraud": 2102
+  },
+  "split_days": {
+    "warmup": [
+      1,
+      1
+    ],
+    "train": [
+      2,
+      21
+    ],
+    "validation": [
+      22,
+      26
+    ],
+    "test": [
+      27,
+      31
+    ]
+  },
+  "split_rows": {
+    "warmup": 23731,
+    "train": 476261,
+    "validation": 118144,
+    "test": 95859
+  },
+  "anomaly_score_for_training_rows": "out-of-fold over day blocks [(2, 6), (7, 11), (12, 16), (17, 21)]",
+  "thresholds": {
+    "medium": 0.01838,
+    "high": 0.072574,
+    "medium_fpr": 0.02,
+    "high_fpr": 0.005
+  },
+  "metrics": {
+    "validation": {
+      "pr_auc": 0.1511,
+      "roc_auc": 0.9584,
+      "recall_at_1pct_fpr": 0.4232,
+      "recall_at_5pct_fpr": 0.901,
+      "fraud_rate": 0.00248,
+      "rows": 118144,
+      "fraud": 293,
+      "at_medium": {
+        "threshold": 0.01838,
+        "precision": 0.0864,
+        "recall": 0.7611,
+        "f1": 0.1552,
+        "fpr": 0.02,
+        "tp": 223,
+        "fp": 2358,
+        "fn": 70,
+        "tn": 115493
+      },
+      "per_scenario_at_medium": {
+        "S1": {
+          "fraud": 11,
+          "caught": 9,
+          "recall": 0.8182
+        },
+        "S2": {
+          "fraud": 5,
+          "caught": 5,
+          "recall": 1.0
+        },
+        "S3": {
+          "fraud": 3,
+          "caught": 2,
+          "recall": 0.6667
+        },
+        "S4": {
+          "fraud": 13,
+          "caught": 9,
+          "recall": 0.6923
+        },
+        "S5": {
+          "fraud": 19,
+          "caught": 16,
+          "recall": 0.8421
+        },
+        "S6": {
+          "fraud": 0,
+          "caught": 0,
+          "recall": null
+        },
+        "S7": {
+          "fraud": 250,
+          "caught": 190,
+          "recall": 0.76
+        }
+      },
+      "at_high": {
+        "threshold": 0.072574,
+        "precision": 0.1181,
+        "recall": 0.2696,
+        "f1": 0.1642,
+        "fpr": 0.005,
+        "tp": 79,
+        "fp": 590,
+        "fn": 214,
+        "tn": 117261
+      }
+    },
+    "test": {
+      "pr_auc": 0.1763,
+      "roc_auc": 0.9607,
+      "recall_at_1pct_fpr": 0.4069,
+      "recall_at_5pct_fpr": 0.9,
+      "fraud_rate": 0.00303,
+      "rows": 95859,
+      "fraud": 290,
+      "at_medium": {
+        "threshold": 0.01838,
+        "precision": 0.0833,
+        "recall": 0.7448,
+        "f1": 0.1499,
+        "fpr": 0.0249,
+        "tp": 216,
+        "fp": 2376,
+        "fn": 74,
+        "tn": 93193
+      },
+      "per_scenario_at_medium": {
+        "S1": {
+          "fraud": 8,
+          "caught": 7,
+          "recall": 0.875
+        },
+        "S2": {
+          "fraud": 1,
+          "caught": 1,
+          "recall": 1.0
+        },
+        "S3": {
+          "fraud": 6,
+          "caught": 2,
+          "recall": 0.3333
+        },
+        "S4": {
+          "fraud": 14,
+          "caught": 13,
+          "recall": 0.9286
+        },
+        "S5": {
+          "fraud": 19,
+          "caught": 19,
+          "recall": 1.0
+        },
+        "S6": {
+          "fraud": 0,
+          "caught": 0,
+          "recall": null
+        },
+        "S7": {
+          "fraud": 248,
+          "caught": 179,
+          "recall": 0.7218
+        }
+      },
+      "at_high": {
+        "threshold": 0.072574,
+        "precision": 0.1238,
+        "recall": 0.3207,
+        "f1": 0.1787,
+        "fpr": 0.0069,
+        "tp": 93,
+        "fp": 658,
+        "fn": 197,
+        "tn": 94911
+      }
+    },
+    "comparison_test": [
+      {
+        "name": "Rules only (console signals, flag = one high signal)",
+        "pr_auc": 0.0036,
+        "roc_auc": 0.5607,
+        "recall_at_1pct_fpr": 0.0145,
+        "recall_at_5pct_fpr": 0.0886,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 1.0,
+          "precision": 0.004,
+          "recall": 0.2138,
+          "f1": 0.0078,
+          "fpr": 0.1621,
+          "tp": 62,
+          "fp": 15491,
+          "fn": 228,
+          "tn": 80078
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 5,
+            "recall": 0.625
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 1,
+            "recall": 0.1667
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 3,
+            "recall": 0.2143
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 6,
+            "recall": 0.3158
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 50,
+            "recall": 0.2016
+          }
+        }
+      },
+      {
+        "name": "Logistic Regression",
+        "pr_auc": 0.1082,
+        "roc_auc": 0.9538,
+        "recall_at_1pct_fpr": 0.3448,
+        "recall_at_5pct_fpr": 0.9034,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.895035,
+          "precision": 0.0624,
+          "recall": 0.5621,
+          "f1": 0.1123,
+          "fpr": 0.0256,
+          "tp": 163,
+          "fp": 2451,
+          "fn": 127,
+          "tn": 93118
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 8,
+            "recall": 1.0
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 1,
+            "recall": 0.1667
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 14,
+            "recall": 1.0
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 14,
+            "recall": 0.7368
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 129,
+            "recall": 0.5202
+          }
+        }
+      },
+      {
+        "name": "KNN (k=3, reference paper)",
+        "pr_auc": 0.0487,
+        "roc_auc": 0.768,
+        "recall_at_1pct_fpr": 0.2966,
+        "recall_at_5pct_fpr": 0.5699,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.333333,
+          "precision": 0.0634,
+          "recall": 0.5586,
+          "f1": 0.1138,
+          "fpr": 0.0251,
+          "tp": 162,
+          "fp": 2395,
+          "fn": 128,
+          "tn": 93174
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 7,
+            "recall": 0.875
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 3,
+            "recall": 0.5
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 14,
+            "recall": 1.0
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 17,
+            "recall": 0.8947
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 125,
+            "recall": 0.504
+          }
+        },
+        "predict_ms_per_tx": 0.666
+      },
+      {
+        "name": "Isolation Forest v2.0.0 only",
+        "pr_auc": 0.0951,
+        "roc_auc": 0.9289,
+        "recall_at_1pct_fpr": 0.2828,
+        "recall_at_5pct_fpr": 0.6828,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.556758,
+          "precision": 0.0517,
+          "recall": 0.4448,
+          "f1": 0.0926,
+          "fpr": 0.0248,
+          "tp": 129,
+          "fp": 2366,
+          "fn": 161,
+          "tn": 93203
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 6,
+            "recall": 0.75
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 1,
+            "recall": 0.1667
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 14,
+            "recall": 1.0
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 16,
+            "recall": 0.8421
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 95,
+            "recall": 0.3831
+          }
+        }
+      },
+      {
+        "name": "XGBoost only (no anomaly score)",
+        "pr_auc": 0.1484,
+        "roc_auc": 0.9578,
+        "recall_at_1pct_fpr": 0.3862,
+        "recall_at_5pct_fpr": 0.8966,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.829381,
+          "precision": 0.0864,
+          "recall": 0.7759,
+          "f1": 0.1555,
+          "fpr": 0.0249,
+          "tp": 225,
+          "fp": 2379,
+          "fn": 65,
+          "tn": 93190
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 8,
+            "recall": 1.0
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 3,
+            "recall": 0.5
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 14,
+            "recall": 1.0
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 19,
+            "recall": 1.0
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 186,
+            "recall": 0.75
+          }
+        }
+      },
+      {
+        "name": "Isolation Forest + XGBoost (proposed)",
+        "pr_auc": 0.1763,
+        "roc_auc": 0.9607,
+        "recall_at_1pct_fpr": 0.4069,
+        "recall_at_5pct_fpr": 0.9,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.01838,
+          "precision": 0.0833,
+          "recall": 0.7448,
+          "f1": 0.1499,
+          "fpr": 0.0249,
+          "tp": 216,
+          "fp": 2376,
+          "fn": 74,
+          "tn": 93193
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 7,
+            "recall": 0.875
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 2,
+            "recall": 0.3333
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 13,
+            "recall": 0.9286
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 19,
+            "recall": 1.0
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 179,
+            "recall": 0.7218
+          }
+        },
+        "at_high": {
+          "threshold": 0.072574,
+          "precision": 0.1238,
+          "recall": 0.3207,
+          "f1": 0.1787,
+          "fpr": 0.0069,
+          "tp": 93,
+          "fp": 658,
+          "fn": 197,
+          "tn": 94911
+        }
+      },
+      {
+        "name": "Isolation Forest + XGBoost, without channel/currency",
+        "pr_auc": 0.1528,
+        "roc_auc": 0.9594,
+        "recall_at_1pct_fpr": 0.4,
+        "recall_at_5pct_fpr": 0.9,
+        "fraud_rate": 0.00303,
+        "rows": 95859,
+        "fraud": 290,
+        "at_medium": {
+          "threshold": 0.825679,
+          "precision": 0.0841,
+          "recall": 0.7655,
+          "f1": 0.1515,
+          "fpr": 0.0253,
+          "tp": 222,
+          "fp": 2419,
+          "fn": 68,
+          "tn": 93150
+        },
+        "per_scenario_at_medium": {
+          "S1": {
+            "fraud": 8,
+            "caught": 8,
+            "recall": 1.0
+          },
+          "S2": {
+            "fraud": 1,
+            "caught": 1,
+            "recall": 1.0
+          },
+          "S3": {
+            "fraud": 6,
+            "caught": 3,
+            "recall": 0.5
+          },
+          "S4": {
+            "fraud": 14,
+            "caught": 13,
+            "recall": 0.9286
+          },
+          "S5": {
+            "fraud": 19,
+            "caught": 19,
+            "recall": 1.0
+          },
+          "S6": {
+            "fraud": 0,
+            "caught": 0,
+            "recall": null
+          },
+          "S7": {
+            "fraud": 248,
+            "caught": 184,
+            "recall": 0.7419
+          }
+        }
+      }
+    ],
+    "calibration": {
+      "validation_mean_probability": 0.00159,
+      "validation_fraud_rate": 0.00248,
+      "test_mean_probability": 0.00196,
+      "test_fraud_rate": 0.00303
+    },
+    "expected_loss": {
+      "test_fraud_amount": 35571.54,
+      "test_fraud_amount_flagged": 28569.1
+    },
+    "levels_at_claude_md_starting_point": {
+      "starting_point_0.3_0.7": {
+        "medium": {
+          "threshold": 0.3,
+          "precision": 1.0,
+          "recall": 0.0138,
+          "f1": 0.0272,
+          "fpr": 0.0,
+          "tp": 4,
+          "fp": 0,
+          "fn": 286,
+          "tn": 95569
+        },
+        "high": {
+          "threshold": 0.7,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 290,
+          "tn": 95569
+        }
+      }
+    }
+  },
+  "shap_mean_abs_test": {
+    "anomaly_score": 1.9656,
+    "geo_distance": 0.9731,
+    "is_online": 0.6411,
+    "is_foreign_currency": 0.4289,
+    "log_amount": 0.3116,
+    "log_amount_24h": 0.2604,
+    "travel_speed": 0.2507,
+    "log_amount_to_avg": 0.2211,
+    "distance_from_last": 0.2124,
+    "log_minutes_since_last": 0.2104,
+    "tx_count_1h": 0.0863,
+    "high_risk_mcc": 0.0778,
+    "is_new_device": 0.0668,
+    "is_night": 0.0311,
+    "visit_count_24h": 0.0257
+  },
+  "shap_examples_test": [
+    {
+      "scenario": [
+        "S1",
+        "S7"
+      ],
+      "probability": 0.0266,
+      "reasons": [
+        {
+          "feature": "anomaly_score",
+          "shap": 1.9801
+        },
+        {
+          "feature": "is_night",
+          "shap": 1.9307
+        },
+        {
+          "feature": "is_foreign_currency",
+          "shap": 0.7171
+        },
+        {
+          "feature": "log_minutes_since_last",
+          "shap": 0.5648
+        },
+        {
+          "feature": "log_amount_to_avg",
+          "shap": 0.1813
+        }
+      ]
+    },
+    {
+      "scenario": [
+        "S1"
+      ],
+      "probability": 0.3231,
+      "reasons": [
+        {
+          "feature": "anomaly_score",
+          "shap": 1.7952
+        },
+        {
+          "feature": "is_night",
+          "shap": 1.5574
+        },
+        {
+          "feature": "log_minutes_since_last",
+          "shap": 0.8749
+        },
+        {
+          "feature": "is_online",
+          "shap": 0.6949
+        },
+        {
+          "feature": "is_foreign_currency",
+          "shap": 0.4991
+        }
+      ]
+    },
+    {
+      "scenario": [
+        "S1"
+      ],
+      "probability": 0.0323,
+      "reasons": [
+        {
+          "feature": "is_night",
+          "shap": 2.0622
+        },
+        {
+          "feature": "anomaly_score",
+          "shap": 1.4046
+        },
+        {
+          "feature": "is_online",
+          "shap": 0.8474
+        },
+        {
+          "feature": "log_minutes_since_last",
+          "shap": 0.769
+        },
+        {
+          "feature": "tx_count_1h",
+          "shap": 0.0964
+        }
+      ]
+    },
+    {
+      "scenario": [
+        "S1",
+        "S4",
+        "S5"
+      ],
+      "probability": 0.3468,
+      "reasons": [
+        {
+          "feature": "anomaly_score",
+          "shap": 2.1713
+        },
+        {
+          "feature": "is_night",
+          "shap": 1.3542
+        },
+        {
+          "feature": "log_minutes_since_last",
+          "shap": 0.7737
+        },
+        {
+          "feature": "is_online",
+          "shap": 0.7258
+        },
+        {
+          "feature": "log_amount",
+          "shap": 0.5151
+        }
+      ]
+    },
+    {
+      "scenario": [
+        "S4"
+      ],
+      "probability": 0.174,
+      "reasons": [
+        {
+          "feature": "anomaly_score",
+          "shap": 1.8141
+        },
+        {
+          "feature": "is_night",
+          "shap": 1.5182
+        },
+        {
+          "feature": "is_foreign_currency",
+          "shap": 0.8597
+        },
+        {
+          "feature": "log_minutes_since_last",
+          "shap": 0.614
+        },
+        {
+          "feature": "geo_distance",
+          "shap": 0.2678
+        }
+      ]
+    }
+  ]
+}

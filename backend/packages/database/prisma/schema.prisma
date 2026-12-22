@@ -34,6 +34,14 @@ enum AnalystLabel {
   GENUINE
 }
 
+// State of a payment after risk routing and policy validation (CLAUDE.md layer 6)
+enum Decision {
+  APPROVED // let through
+  FLAGGED  // held until the customer confirms it (step-up verification)
+  VERIFIED // the customer confirmed a flagged or blocked payment, so it was released
+  BLOCKED  // stopped: high risk, an agent escalation, or the customer said it was not them
+}
+
 enum NotificationChannelType {
   EMAIL
   VOICE
@@ -212,16 +220,30 @@ model Transaction {
   amount24h        Float   // customer's total in the previous 24h (excluding this one)
   amountToAvgRatio Float   // amount / customer's average
 
-  // Isolation Forest result (filled asynchronously from the ML "anomalies" topic)
+  // Isolation Forest result (filled from the ML "scores" topic; null when not flagged)
   anomalyScore       Float?
   anomalySeverity    Severity?
   anomalyFlags       String[]
   anomalyExplanation String?
   scoredAt           DateTime?
 
-  // Reserved for the XGBoost model (later phase)
-  fraudProbability Float?
-  riskLevel        String?
+  // XGBoost result (filled for every transaction from the ML "scores" topic)
+  fraudProbability Float?  // P(fraud), corrected for class weighting
+  riskLevel        String?  // LOW / MEDIUM / HIGH (cut-offs tuned on validation)
+  expectedLoss     Float?   // fraudProbability x amount
+  riskReasons      Json?    // top TreeSHAP reasons: [{ feature, shap, text }]
+
+  // Risk routing and policy validation (analytics service)
+  routing         Decision?  // first decision, from the risk level and the deterministic rules; never changes
+  decision        Decision?  // current state
+  decisionSource  String?    // ROUTING, POLICY (agent escalation), CUSTOMER (reply to the alert), ANALYST (label)
+  decisionReasons Json?      // [{ code, text }]
+  decidedAt       DateTime?
+  flaggedAt       DateTime?  // first time the payment was held (FLAGGED or BLOCKED); null = never flagged
+  investigation   String?    // why the agent was asked: RISK, AUDIT (random low-risk sample) or MANUAL
+
+  customerAlerts      CustomerAlert[]
+  investigationResult Investigation?
 
   // Analyst feedback (feedback loop)
   analystLabel AnalystLabel?
@@ -237,9 +259,58 @@ model Transaction {
   @@index([timestamp])
   @@index([customerId, timestamp])
   @@index([anomalySeverity])
+  @@index([riskLevel])
   @@index([analystLabel])
   @@index([simScenario])
+  @@index([decision])
+  @@index([flaggedAt])
   @@map("transactions")
+}
+
+// "Was this you?" message to the customer about a flagged or blocked payment (CLAUDE.md section 9)
+model CustomerAlert {
+  id            String      @id @default(uuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  customerId    String
+
+  decision Decision // the decision the alert is about (FLAGGED or BLOCKED)
+  channel  String   // SMS
+  message  String
+  status   String   // SENT, LOGGED (no SMS provider configured), NO_CONTACT (no phone number on file)
+
+  reply        String?   // YES (it was me) / NO (it was not me), feeds the feedback loop
+  repliedAt    DateTime?
+  recordedById String?   // staff member who recorded a reply taken by phone
+
+  createdAt DateTime @default(now())
+
+  @@unique([transactionId, decision])
+  @@index([customerId])
+  @@map("customer_alerts")
+}
+
+// Result of the investigation agent for one payment (CLAUDE.md section 8)
+model Investigation {
+  id            String      @id @default(uuid())
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  trigger           String // RISK, AUDIT or MANUAL
+  riskAssessment    String // LOW / MEDIUM / HIGH
+  confidence        Float  // 0-1
+  recommendedAction String // APPROVE / VERIFY / BLOCK
+  summary           String // plain-language explanation
+  evidence          Json   // [{ tool, finding }]
+  sources           Json   // knowledge base passages used: [{ id, title, kind }]
+  steps             Json   // agent trace: [{ step, detail }]
+  model             String // LLM that wrote it, or "rules-fallback" when no LLM answered
+  durationMs        Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("investigations")
 }
 
 // --------------------------------------

@@ -22,9 +22,11 @@ router.patch('/users/:id/role', userController.updateUserRole);
 router.patch('/users/:id/status', userController.updateUserStatus);
 router.patch('/users/:id/force-reset', userController.forcePasswordReset);
 
-// Model Management
+// Models: versions live in the ML service. Retraining adds the labelled live payments (feedback loop).
 router.get('/models', modelController.listModels);
-router.post('/models/retrain', modelController.retrainModel);
+router.get('/models/retrain', modelController.retrainStatus);
+router.post('/models/retrain', modelController.startRetrain);
+router.post('/models/activate', modelController.activateVersion);
 
 // API Discovery & Proxy
 router.get('/routes', discoveryController.getDiscoveredRoutes);

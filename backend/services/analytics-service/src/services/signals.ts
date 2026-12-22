@@ -4,6 +4,8 @@
  * Thresholds follow what the fraud types in dataset/FraudX_SimS.csv look like.
  */
 
+import { isImpossibleTravel } from './policy';
+
 export type SignalLevel = 'high' | 'medium' | 'info';
 
 export interface Signal {
@@ -13,6 +15,7 @@ export interface Signal {
 }
 
 export interface SignalInput {
+    channel: string;
     isNewDevice: boolean;
     isNight: boolean;
     hour: number;
@@ -37,13 +40,9 @@ export function computeSignals(t: SignalInput): Signal[] {
         s.push({ code: 'AMOUNT_HIGH', label: `${t.amountToAvgRatio.toFixed(1)}× usual amount`, level: 'medium' });
     }
     if (t.txCount1h >= 5) s.push({ code: 'BURST', label: `${t.txCount1h} payments in the last hour`, level: 'high' });
-    if (
-        t.distanceFromLastTxn !== null &&
-        t.timeSinceLastTxnMin !== null &&
-        t.distanceFromLastTxn >= 90 &&
-        t.timeSinceLastTxnMin <= 15
-    ) {
-        s.push({ code: 'IMPOSSIBLE_TRAVEL', label: `Moved ${Math.round(t.distanceFromLastTxn)} in ${Math.round(t.timeSinceLastTxnMin)} min`, level: 'high' });
+    // Same rule as risk routing (policy.ts), so the tag and the decision never disagree
+    if (isImpossibleTravel(t)) {
+        s.push({ code: 'IMPOSSIBLE_TRAVEL', label: `Moved ${Math.round(t.distanceFromLastTxn ?? 0)} in ${Math.round(t.timeSinceLastTxnMin ?? 0)} min`, level: 'high' });
     }
     if (t.geoDistance >= 90) {
         s.push({ code: 'VERY_FAR', label: `Very far from home (${Math.round(t.geoDistance)})`, level: 'high' });

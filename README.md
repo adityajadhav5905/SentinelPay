@@ -118,6 +118,8 @@ npm install                                   # root (concurrently)
 cd backend; npm install; cd ..                # all Node services (npm workspaces)
 cd frontend; npm install; cd ..
 cd simulator; npm install; cd ..
+py -m pip install -e backend\services\ml-service             # Python packages of the ML service
+py -m pip install -e backend\services\investigation-service  # and of the investigation agent
 
 copy backend\.env.example backend\.env        # ONE settings file for all services (first time only)
                                               # set BANK_CHANNEL_API_KEY to a long random string
@@ -131,9 +133,12 @@ npm run infra:stop                            # stop the containers
 - **Operations Console**: [http://localhost:5173](http://localhost:5173)
 - **Transaction Simulator**: [http://localhost:5174](http://localhost:5174)
 - **ML Service Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Investigation Service Docs**: [http://localhost:8001/docs](http://localhost:8001/docs) (add a free `GEMINI_API_KEY` from aistudio.google.com/apikey to `backend/.env` for model-written investigations)
 - **Kafka UI**: [http://localhost:8080](http://localhost:8080)
 
 Reference data: `backend/packages/database/prisma/reference/*.json` is committed, so the 148 MB dataset is **not** needed to run the project. To rebuild it, put `FraudX_SimS.csv` in `dataset/` (git-ignored) and run `npm run db:reference`.
+
+The trained Isolation Forest is committed too (`backend/services/ml-service/models/`). To train a new version, put the dataset in `dataset/` and run `npm run ml:train`, then restart the ML service.
 
 ---
 
@@ -144,9 +149,13 @@ Reference data: `backend/packages/database/prisma/reference/*.json` is committed
 | Dataset | `FraudX_SimS` (supervised, 714k rows, 1,000 clients, 200 merchants, 0.29% fraud). Customers and merchants in the DB come from it. |
 | Simulator (`simulator/`) | Bank payment channel. Normal traffic follows each customer's real habits (usual merchants, known devices, amount distribution). Fraud presets: dataset scenarios S1–S7 plus amount spike, impossible travel, slicing, and a genuine-but-unusual purchase. |
 | Ingestion | `POST /v1/transactions` (bank key). Derives the dataset's features plus the CLAUDE.md priority features (velocity 1 h, amount 24 h, amount ÷ average, new device, night, distance from last transaction) using a Redis context engine, stores the row in Postgres, and publishes it to Kafka. |
-| ML | Isolation Forest anomaly score (ML service unchanged). XGBoost + SHAP: **not built yet**; the `fraudProbability` / `riskLevel` columns are reserved for it. |
-| Console | Dashboard, live transactions (SSE), transaction detail with fraud signals and an analyst FRAUD/GENUINE label, customers, and admin evaluation against the simulator's ground truth. |
-| Not built yet | XGBoost, SHAP, risk routing, LangGraph agent, ChromaDB, statement upload (batch mode), customer YES/NO replies. |
+| ML | Isolation Forest v2.0.0 trained on the dataset (genuine rows only, time split, versioned). Test days: PR-AUC 0.095, recall at 5% FPR 0.68, against 0.004 / 0.09 for the rules-only baseline. Velocity features are one-sided, and values outside the genuine range are HIGH. Live scoring uses ingestion's features; flagged payments carry their unusual values as the explanation. XGBoost v1.0.0 takes the forest's anomaly score as an extra input and scores every payment live: fraud probability, risk level (LOW / MEDIUM / HIGH), expected loss and the top 5 SHAP reasons. Test days: PR-AUC 0.176, recall at 5% FPR 0.90 (XGBoost alone 0.148, Logistic Regression 0.108, KNN 0.049). See `backend/services/ml-service/README.md`. |
+| Risk routing | Analytics routes every scored payment: XGBoost HIGH → BLOCKED, MEDIUM → FLAGGED, LOW → APPROVED; forest-only flag → FLAGGED (never BLOCKED). Impossible-travel rule (two in-store payments ≥ 117 map units apart within 10 minutes) raises a payment to at least FLAGGED. Decisions go to Kafka `decisions`; held payments and a 2% audit sample of approved ones go to `investigation-requests`. |
+| Customer alerts | Notification service writes one "Was this you? Reply YES or NO." alert per held payment (status NO_CONTACT, because customers have no phone on file) and emails/SMSes staff on BLOCKED when SMTP/Twilio are configured. Staff record the customer's reply in the console: YES → VERIFIED, NO → BLOCKED. |
+| Investigation agent | `investigation-service` (port 8001): LangGraph agent with four tools (model scores and SHAP, customer baseline, links to confirmed fraud, RAG over a ChromaDB knowledge base of typologies, bank policy and confirmed cases). Gemini free tier writes the answer; without a key a rule-based summary is used. The result can only escalate a decision (policy validation in analytics). See `backend/services/investigation-service/README.md`. |
+| Console | Dashboard with current decisions, live transactions (SSE) with a Decision filter, transaction detail with the decision and its reasons, customer alerts and YES/NO reply, the agent's investigation (re-run on demand), fraud signals, the XGBoost probability and its SHAP reasons, and an analyst FRAUD/GENUINE label, customers, an admin Models page (both models, every baseline, agent status) and admin evaluation of the forest, XGBoost and risk routing against the simulator's ground truth. |
+| Feedback loop | Analyst labels change the decision (GENUINE releases a held payment, FRAUD blocks it) and are training data. An admin retrains XGBoost from the Models page with every labelled payment; the new version goes live only if it is not worse on the held-out test days, and any version can be made live again (rollback). |
+| Not built yet | Statement upload (batch mode), official RBI text in the knowledge base (`knowledge/regulations/`), real SMS/voice delivery to customers. |
 
 Amounts are stored in the dataset's units and **displayed as ₹**.
 

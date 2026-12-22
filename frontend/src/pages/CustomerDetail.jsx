@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { analyticsApi } from '../api-integration/analytics';
 import { Kpi } from '../components/common/RangeTabs';
-import { LabelBadge, SeverityBadge, SignalChips } from '../components/common/Badges';
+import { LabelBadge, RiskBadge, SignalChips } from '../components/common/Badges';
 import { dateTime, inr, num } from '../lib/format';
 
 export default function CustomerDetail() {
@@ -80,7 +80,7 @@ export default function CustomerDetail() {
                             <thead className="text-left text-xs text-muted-foreground">
                                 <tr>
                                     <th className="py-2">Time</th><th className="py-2">Merchant</th><th className="py-2 text-right">Amount</th>
-                                    <th className="py-2 pl-3">Signals</th><th className="py-2">Model</th><th className="py-2">Label</th>
+                                    <th className="py-2 pl-3">Signals</th><th className="py-2">Fraud risk</th><th className="py-2">Label</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -93,7 +93,7 @@ export default function CustomerDetail() {
                                         <td className="py-2">{t.merchant?.name}</td>
                                         <td className="py-2 text-right font-mono">{inr(t.amount)}</td>
                                         <td className="max-w-[240px] py-2 pl-3"><SignalChips signals={t.signals} max={2} /></td>
-                                        <td className="py-2"><SeverityBadge severity={t.anomalySeverity} /></td>
+                                        <td className="py-2"><RiskBadge level={t.riskLevel} probability={t.fraudProbability} /></td>
                                         <td className="py-2"><LabelBadge label={t.analystLabel} /></td>
                                     </tr>
                                 ))}

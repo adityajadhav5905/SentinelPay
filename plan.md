@@ -260,14 +260,7 @@ Each step ends with a check before the next one starts.
 
 ## 9. Known limits and risks
 
-- **ML retrainer:** its periodic SQL reads the old `transactions` / `anomalies` / `user_behavior_profiles` columns. After the schema change it logs `retrain_failed` (errors are caught, so scoring continues). It is fixed when the ML service is rebuilt.
-- **Isolation Forest quality:**
-  - trained on synthetic data
-  - flags new customers
-  - its impossible-travel check never runs, because the consumer does not pass location
-
-  The evaluation page will show this honestly. It is the baseline XGBoost must beat.
-- **Redis:** ML customer profiles are keyed by customer id; clear the old Redis keys at reset.
+- **ML retrainer and Isolation Forest quality:** resolved on 2026-12-20. The Isolation Forest was rebuilt on the dataset with ingestion's features, and the automatic retrainer and ML-side Redis profiles were removed. See `backend/services/ml-service/README.md`.
 - **Data reset:** the current transactions, anomalies and seeded investigation cases are deleted (backup first).
 
 ## 10. Decisions (answered 2026-12-19)
@@ -277,8 +270,10 @@ Each step ends with a check before the next one starts.
 
 ## 11. Next phases (after this redesign)
 
-1. Train IF + XGBoost + SHAP on the dataset (time-based split, `scale_pos_weight`, PR-AUC, recall at 5% FPR).
-2. Fill `fraudProbability` / `riskLevel` in the ML service.
-3. Risk routing (low/medium/high) and customer alerts.
-4. Agentic investigation (LangGraph + ChromaDB).
-5. Retraining from analyst labels.
+1. Train IF + XGBoost + SHAP on the dataset (time-based split, `scale_pos_weight`, PR-AUC, recall at 5% FPR). **Done.**
+2. Fill `fraudProbability` / `riskLevel` in the ML service. **Done.**
+3. Risk routing (low/medium/high) and customer alerts. **Done** (analytics `policy.ts`, notification `decisions` consumer).
+4. Agentic investigation (LangGraph + ChromaDB). **Done** (`investigation-service`, Gemini free tier).
+5. Retraining from analyst labels. **Done** (admin Models page, `train_xgboost.py --feedback --gate`).
+
+Steps 1 to 4 changed the notification and ML notes above: notification now reads `decisions`, not `anomalies`. See `CLAUDE.md` section 15.

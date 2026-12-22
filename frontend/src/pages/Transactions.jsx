@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { analyticsApi } from '../api-integration/analytics';
 import { useLiveEvents } from '../hooks/useLiveEvents';
-import { LabelBadge, LiveDot, SeverityBadge, SignalChips } from '../components/common/Badges';
+import { DecisionBadge, LabelBadge, LiveDot, RiskBadge, SeverityBadge, SignalChips } from '../components/common/Badges';
 import { RANGES } from '../lib/ranges';
 import { dateTime, inr, num } from '../lib/format';
 import { cn } from '../lib/utils';
@@ -36,7 +36,9 @@ export default function Transactions() {
 
     const filters = {
         range: params.get('range') ?? 'all',
+        decision: params.get('decision') ?? '',
         flag: params.get('flag') ?? '',
+        risk: params.get('risk') ?? '',
         label: params.get('label') ?? '',
         channel: params.get('channel') ?? '',
         category: params.get('category') ?? '',
@@ -100,8 +102,23 @@ export default function Transactions() {
                 <Select label="Time range" value={filters.range} onChange={(v) => setFilter('range', v === 'all' ? '' : v)}>
                     {RANGES.map((r) => <option key={r.value} value={r.value}>{r.value === 'all' ? 'All time' : `Last ${r.label}`}</option>)}
                 </Select>
-                <Select label="Model result" value={filters.flag} onChange={(v) => setFilter('flag', v)}>
-                    <option value="">All model results</option>
+                <Select label="Decision" value={filters.decision} onChange={(v) => setFilter('decision', v)}>
+                    <option value="">All decisions</option>
+                    <option value="HELD">Held (flagged or blocked)</option>
+                    <option value="BLOCKED">Blocked</option>
+                    <option value="FLAGGED">Flagged</option>
+                    <option value="VERIFIED">Verified by customer</option>
+                    <option value="APPROVED">Approved</option>
+                </Select>
+                <Select label="Fraud risk (XGBoost)" value={filters.risk} onChange={(v) => setFilter('risk', v)}>
+                    <option value="">All risk levels</option>
+                    <option value="ELEVATED">Medium or high</option>
+                    <option value="HIGH">High</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="LOW">Low</option>
+                </Select>
+                <Select label="Anomaly (Isolation Forest)" value={filters.flag} onChange={(v) => setFilter('flag', v)}>
+                    <option value="">All anomaly results</option>
                     <option value="FLAGGED">Flagged only</option>
                     <option value="UNFLAGGED">Not flagged</option>
                     <option value="CRITICAL">Critical</option>
@@ -142,16 +159,18 @@ export default function Transactions() {
                                 <th className="text-right">Amount</th>
                                 <th>Channel</th>
                                 <th>Risk signals</th>
-                                <th>Model</th>
+                                <th>Decision</th>
+                                <th>Fraud risk</th>
+                                <th>Anomaly</th>
                                 <th>Label</th>
                             </tr>
                         </thead>
                         <tbody>
                             {query.isLoading && (
-                                <tr><td colSpan={8} className="p-10 text-center text-muted-foreground">Loading</td></tr>
+                                <tr><td colSpan={10} className="p-10 text-center text-muted-foreground">Loading</td></tr>
                             )}
                             {data?.data?.length === 0 && (
-                                <tr><td colSpan={8} className="p-10 text-center text-muted-foreground">No transactions match these filters.</td></tr>
+                                <tr><td colSpan={10} className="p-10 text-center text-muted-foreground">No transactions match these filters.</td></tr>
                             )}
                             {data?.data?.map((t) => (
                                 <tr
@@ -159,7 +178,7 @@ export default function Transactions() {
                                     onClick={() => navigate(`/transactions/${t.txId}`)}
                                     className={cn(
                                         'cursor-pointer transition-colors hover:bg-muted/60',
-                                        t.anomalySeverity && 'bg-red-600/[0.04]'
+                                        (t.decision === 'FLAGGED' || t.decision === 'BLOCKED') && 'bg-red-600/[0.04]'
                                     )}
                                 >
                                     <td className="whitespace-nowrap font-mono text-xs">
@@ -174,6 +193,8 @@ export default function Transactions() {
                                     <td className="whitespace-nowrap text-right font-mono">{inr(t.amount)}</td>
                                     <td>{t.channel}</td>
                                     <td className="max-w-[280px]"><SignalChips signals={t.signals} max={3} /></td>
+                                    <td><DecisionBadge decision={t.decision} /></td>
+                                    <td><RiskBadge level={t.riskLevel} probability={t.fraudProbability} /></td>
                                     <td><SeverityBadge severity={t.anomalySeverity} score={t.anomalyScore} /></td>
                                     <td><LabelBadge label={t.analystLabel} /></td>
                                 </tr>

@@ -10,3 +10,6 @@ venv/
 ENV/
 .env
 .env.*
+
+# Working files of a console retraining run (the labels used are kept in each version folder)
+models/xgboost/retrain/

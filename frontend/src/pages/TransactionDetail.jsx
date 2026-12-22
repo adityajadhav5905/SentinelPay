@@ -1,15 +1,205 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, X } from 'lucide-react';
+import { ArrowLeft, Check, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Header } from '../components/layout/Header';
 import { analyticsApi } from '../api-integration/analytics';
 import { useAuth } from '../contexts/AuthContext';
-import { LabelBadge, SeverityBadge, SignalChips } from '../components/common/Badges';
-import { dateTime, inr } from '../lib/format';
+import { useLiveEvents } from '../hooks/useLiveEvents';
+import { Badge, DecisionBadge, LabelBadge, RiskBadge, SeverityBadge, SignalChips } from '../components/common/Badges';
+import { dateTime, inr, probability } from '../lib/format';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Top TreeSHAP reasons from XGBoost: what pushed this payment's fraud probability up. */
+function ShapReasons({ reasons }) {
+    if (!reasons?.length) {
+        return <p className="mt-2 text-sm text-muted-foreground">Nothing pushed the fraud probability up.</p>;
+    }
+    const max = Math.max(...reasons.map((r) => r.shap));
+    return (
+        <ul className="mt-3 space-y-2">
+            {reasons.map((r) => (
+                <li key={r.feature} className="text-sm">
+                    <div className="flex items-baseline justify-between gap-3">
+                        <span>{r.text}</span>
+                        <span className="shrink-0 font-mono text-xs text-muted-foreground">+{r.shap.toFixed(2)}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-sm bg-muted">
+                        <div className="h-1.5 rounded-sm bg-red-600/70" style={{ width: `${Math.max(4, (r.shap / max) * 100)}%` }} />
+                    </div>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+const SOURCE_LABEL = {
+    ROUTING: 'risk routing',
+    POLICY: 'policy validation of the agent recommendation',
+    CUSTOMER: "the customer's reply",
+    ANALYST: "an analyst's label",
+};
+const ALERT_STATUS = {
+    SENT: 'Sent by SMS',
+    LOGGED: 'Not sent: no SMS provider configured',
+    NO_CONTACT: 'Not sent: no phone number on file. Call the customer and record the reply below.',
+};
+const TRIGGER_LABEL = {
+    RISK: 'it was flagged or blocked',
+    AUDIT: 'it was picked for the random low-risk audit',
+    MANUAL: 'a staff member asked for it',
+};
+const ACTION_TONE = { BLOCK: 'red', VERIFY: 'amber', APPROVE: 'green' };
+const ACTION_LABEL = { BLOCK: 'Block', VERIFY: 'Verify with customer', APPROVE: 'Approve' };
+const ASSESS_TONE = { HIGH: 'red', MEDIUM: 'amber', LOW: 'green' };
+
+/** Risk routing result, the reasons behind it, and the customer's "Was this you?" alert. */
+function DecisionCard({ tx, onReply, replying }) {
+    const held = tx.decision === 'FLAGGED' || tx.decision === 'BLOCKED';
+    // An analyst confirmed it as fraud: only a NO can still be recorded (policy in analytics)
+    const analystBlocked = tx.decision === 'BLOCKED' && tx.decisionSource === 'ANALYST';
+    return (
+        <div className="card p-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">Decision</h2>
+                <DecisionBadge decision={tx.decision} />
+            </div>
+            {!tx.decision ? (
+                <p className="text-sm text-muted-foreground">Not routed yet. Routing runs as soon as the models have scored the payment.</p>
+            ) : (
+                <>
+                    <p className="text-sm text-muted-foreground">
+                        Set by {SOURCE_LABEL[tx.decisionSource] ?? tx.decisionSource} on {dateTime(tx.decidedAt)}
+                        {tx.routing && tx.routing !== tx.decision && <> (routing first decided <DecisionBadge decision={tx.routing} />)</>}.
+                    </p>
+                    <ul className="mt-3 space-y-1.5 text-sm">
+                        {(tx.decisionReasons ?? []).map((r, i) => (
+                            <li key={`${r.code}-${i}`} className="flex gap-2">
+                                <span className="mt-0.5 shrink-0 font-mono text-xs text-muted-foreground">{r.code}</span>
+                                <span>{r.text}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+
+            {tx.customerAlerts?.length > 0 && (
+                <div className="mt-4 space-y-3 border-t border-border pt-4">
+                    <div className="text-xs font-medium text-muted-foreground">Customer alert</div>
+                    {tx.customerAlerts.map((a) => (
+                        <div key={a.id} className="rounded-md border border-border p-3 text-sm">
+                            <p>{a.message}</p>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                {dateTime(a.createdAt)} · {ALERT_STATUS[a.status] ?? a.status}
+                                {a.reply && <> · Customer replied <span className="font-semibold text-foreground">{a.reply}</span> on {dateTime(a.repliedAt)}</>}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {held && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Customer's reply:</span>
+                    {!analystBlocked && (
+                        <button type="button" disabled={replying} onClick={() => onReply('YES')} className="btn btn-secondary btn-sm">
+                            <Check className="h-4 w-4" /> Yes, it was me (release)
+                        </button>
+                    )}
+                    <button type="button" disabled={replying} onClick={() => onReply('NO')} className="btn btn-danger btn-sm">
+                        <X className="h-4 w-4" /> No, it was not me (block)
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Result of the investigation agent (LangGraph + RAG). */
+function InvestigationCard({ tx, onInvestigate, requesting }) {
+    const inv = tx.investigationResult;
+    const fallback = inv?.model === 'rules-fallback';
+    return (
+        <div className="card p-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">Investigation</h2>
+                {tx.decision && (
+                    <button type="button" disabled={requesting} onClick={onInvestigate} className="btn btn-secondary btn-sm">
+                        <RefreshCw className="h-3.5 w-3.5" /> {inv ? 'Investigate again' : 'Investigate'}
+                    </button>
+                )}
+            </div>
+
+            {!inv && (
+                <p className="text-sm text-muted-foreground">
+                    {tx.investigation
+                        ? `Queued for the investigation agent because ${TRIGGER_LABEL[tx.investigation] ?? tx.investigation}. The result appears here when it is ready.`
+                        : 'Not investigated. The agent looks at flagged and blocked payments and a random 2% of approved ones.'}
+                </p>
+            )}
+
+            {inv && (
+                <>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">Recommends</span>
+                        <Badge tone={ACTION_TONE[inv.recommendedAction]}>{ACTION_LABEL[inv.recommendedAction] ?? inv.recommendedAction}</Badge>
+                        <span className="text-muted-foreground">Assessed risk</span>
+                        <Badge tone={ASSESS_TONE[inv.riskAssessment]}>{inv.riskAssessment.toLowerCase()}</Badge>
+                        <span className="text-muted-foreground">Confidence {Math.round(inv.confidence * 100)}%</span>
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed">{inv.summary}</p>
+
+                    {inv.evidence?.length > 0 && (
+                        <>
+                            <div className="mt-4 text-xs font-medium text-muted-foreground">Evidence</div>
+                            <ul className="mt-2 space-y-1.5 text-sm">
+                                {inv.evidence.map((e, i) => (
+                                    <li key={i} className="flex gap-2">
+                                        <span className="mt-0.5 w-36 shrink-0 font-mono text-xs text-muted-foreground">{e.tool}</span>
+                                        <span>{e.finding}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+
+                    {inv.sources?.length > 0 && (
+                        <>
+                            <div className="mt-4 text-xs font-medium text-muted-foreground">Knowledge base passages used</div>
+                            <ul className="mt-2 space-y-1 text-sm">
+                                {inv.sources.map((src) => (
+                                    <li key={src.id}>
+                                        {src.title} <span className="text-xs text-muted-foreground">({src.kind})</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+
+                    {inv.steps?.length > 0 && (
+                        <details className="mt-4 text-sm">
+                            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Agent steps</summary>
+                            <ol className="mt-2 list-decimal space-y-1 pl-5">
+                                {inv.steps.map((st, i) => (
+                                    <li key={i}><span className="font-mono text-xs">{st.step}</span> {st.detail}</li>
+                                ))}
+                            </ol>
+                        </details>
+                    )}
+
+                    <p className="mt-4 text-xs text-muted-foreground">
+                        {fallback
+                            ? 'Written by the rule-based fallback because no language model answered, so it cannot change the decision.'
+                            : `Written by ${inv.model}.`}{' '}
+                        {dateTime(inv.updatedAt)}, took {(inv.durationMs / 1000).toFixed(1)} s. The agent advises; it can make a decision stricter but never releases a held payment.
+                    </p>
+                </>
+            )}
+        </div>
+    );
+}
 
 function Field({ label, value, mono = true }) {
     return (
@@ -55,14 +245,46 @@ export default function TransactionDetail() {
 
     const { data: tx, isLoading, error } = useQuery({ queryKey: ['transaction', id], queryFn: () => analyticsApi.getTransaction(id) });
 
+    // Decisions and agent results arrive later: refresh this payment when they do
+    const onEvent = useCallback((event) => {
+        if (!tx || event.data?.txId !== tx.txId) return;
+        if (['transaction.scored', 'transaction.decided', 'transaction.investigated'].includes(event.type)) {
+            queryClient.invalidateQueries({ queryKey: ['transaction', id] });
+        }
+    }, [tx, id, queryClient]);
+    useLiveEvents(onEvent);
+
+    const replyMutation = useMutation({
+        mutationFn: (reply) => analyticsApi.recordCustomerReply(tx.id, reply),
+        onSuccess: (result) => {
+            queryClient.invalidateQueries({ queryKey: ['transaction', id] });
+            queryClient.invalidateQueries({ queryKey: ['transactions'] });
+            queryClient.invalidateQueries({ queryKey: ['overview'] });
+            toast.success(result.decision === 'VERIFIED' ? 'Payment released: the customer confirmed it' : 'Payment blocked: the customer did not make it');
+        },
+        onError: (err) => toast.error(err.response?.data?.error || 'Could not record the reply'),
+    });
+
+    const investigateMutation = useMutation({
+        mutationFn: () => analyticsApi.requestInvestigation(tx.id),
+        onSuccess: () => toast.success('Sent to the investigation agent. The result appears here when it is ready.'),
+        onError: (err) => toast.error(err.response?.data?.error || 'Could not start an investigation'),
+    });
+
     const labelMutation = useMutation({
         mutationFn: ({ label }) => analyticsApi.labelTransaction(tx.id, label, note || undefined),
         onSuccess: (updated) => {
+            const before = tx.decision;
             queryClient.setQueryData(['transaction', id], (old) => ({ ...old, ...updated }));
+            queryClient.invalidateQueries({ queryKey: ['transaction', id] });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['overview'] });
             setNote('');
-            toast.success(updated.analystLabel ? `Marked as ${updated.analystLabel.toLowerCase()}` : 'Label cleared');
+            const label = updated.analystLabel ? `Marked as ${updated.analystLabel.toLowerCase()}` : 'Label cleared';
+            const moved = updated.decision !== before
+                ? (updated.decision === 'VERIFIED' ? '. Payment released.' : updated.decision === 'BLOCKED' ? '. Payment blocked.' : '.')
+                : '';
+            toast.success(label + moved);
         },
         onError: (err) => toast.error(err.response?.data?.error || 'Could not save the label'),
     });
@@ -103,6 +325,8 @@ export default function TransactionDetail() {
                     </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
+                    <DecisionBadge decision={tx.decision} />
+                    <RiskBadge level={tx.riskLevel} probability={tx.fraudProbability} />
                     <SeverityBadge severity={tx.anomalySeverity} score={tx.anomalyScore} />
                     <LabelBadge label={tx.analystLabel} />
                 </div>
@@ -111,6 +335,9 @@ export default function TransactionDetail() {
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 {/* Left: model + signals + decision */}
                 <div className="space-y-4 xl:col-span-2">
+                    <DecisionCard tx={tx} onReply={(reply) => replyMutation.mutate(reply)} replying={replyMutation.isPending} />
+                    <InvestigationCard tx={tx} onInvestigate={() => investigateMutation.mutate()} requesting={investigateMutation.isPending} />
+
                     <div className="card p-5">
                         <h2 className="mb-3 text-sm font-semibold">Risk signals</h2>
                         <SignalChips signals={tx.signals} max={20} />
@@ -127,17 +354,29 @@ export default function TransactionDetail() {
                                 )}
                                 {!tx.anomalySeverity && <p className="mt-2 text-sm text-muted-foreground">The anomaly model did not flag this payment.</p>}
                             </div>
-                            <div className="rounded-md border border-dashed border-border p-4">
-                                <div className="text-xs text-muted-foreground">Fraud probability (XGBoost + SHAP)</div>
-                                <div className="mt-2 text-sm text-muted-foreground">
-                                    {tx.fraudProbability != null ? `${(tx.fraudProbability * 100).toFixed(1)}% · ${tx.riskLevel}` : 'Not available yet. The supervised model trained on the dataset is the next phase.'}
-                                </div>
+                            <div className="rounded-md border border-border p-4">
+                                <div className="text-xs text-muted-foreground">Fraud probability (Isolation Forest + XGBoost)</div>
+                                {tx.riskLevel ? (
+                                    <>
+                                        <div className="mt-2 flex items-baseline gap-3">
+                                            <span className="text-2xl font-semibold tracking-tight">{probability(tx.fraudProbability)}</span>
+                                            <RiskBadge level={tx.riskLevel} />
+                                        </div>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            Expected loss {inr(tx.expectedLoss)} (probability x amount). Fraud is about 0.3% of payments, so even a few percent is high.
+                                        </p>
+                                        <div className="mt-3 text-xs font-medium text-muted-foreground">Why (SHAP, largest push towards fraud first)</div>
+                                        <ShapReasons reasons={tx.riskReasons} />
+                                    </>
+                                ) : (
+                                    <p className="mt-2 text-sm text-muted-foreground">Not scored yet. The ML service scores each payment a moment after it arrives.</p>
+                                )}
                             </div>
                         </div>
                     </div>
 
                     <div className="card p-5">
-                        <h2 className="mb-3 text-sm font-semibold">Analyst decision</h2>
+                        <h2 className="mb-3 text-sm font-semibold">Analyst label</h2>
                         {tx.analystLabel && (
                             <p className="mb-3 text-sm text-muted-foreground">
                                 Marked <LabelBadge label={tx.analystLabel} /> by {tx.labeledBy?.name || tx.labeledBy?.email || 'staff'} on {dateTime(tx.labeledAt)}
@@ -180,7 +419,10 @@ export default function TransactionDetail() {
                                 </button>
                             )}
                         </div>
-                        <p className="mt-3 text-xs text-muted-foreground">Labels are stored with the transaction and become training data when the model is retrained.</p>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                            Confirm fraud blocks the payment. Mark genuine releases a held payment, unless the customer said it was not theirs.
+                            Labels are also training data: an admin can retrain the fraud model with them on the Models page.
+                        </p>
                     </div>
 
                     <div className="card p-5">
@@ -197,7 +439,8 @@ export default function TransactionDetail() {
                                         </td>
                                         <td className="py-2">{r.merchant?.name}</td>
                                         <td className="py-2 text-right font-mono">{inr(r.amount)}</td>
-                                        <td className="py-2 pl-3 text-right"><SeverityBadge severity={r.anomalySeverity} /></td>
+                                        <td className="py-2 pl-3 text-right"><RiskBadge level={r.riskLevel} /></td>
+                                        <td className="py-2 pl-3 text-right"><DecisionBadge decision={r.decision} /></td>
                                     </tr>
                                 ))}
                             </tbody>

@@ -4,7 +4,7 @@ import { analyticsApi } from '../api-integration/analytics';
 
 /**
  * Subscribes to the analytics live stream.
- * Calls onEvent({ type, data }) for transaction.new, transaction.scored and transaction.labeled.
+ * Calls onEvent({ type, data }) for transaction.new, .scored, .decided, .investigated and .labeled.
  * Returns whether the stream is connected.
  */
 export function useLiveEvents(onEvent) {

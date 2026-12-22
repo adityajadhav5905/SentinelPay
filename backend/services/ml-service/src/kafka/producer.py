@@ -3,7 +3,7 @@ import json
 from confluent_kafka import Producer
 import structlog
 from src.config import get_settings
-from src.api.schemas import AnomalyEvent
+from src.api.schemas import AnomalyEvent, ScoreEvent
 
 logger = structlog.get_logger()
 
@@ -85,6 +85,24 @@ class AnomalyProducer:
             logger.error("produce_failed", error=str(e))
             return False
     
+    async def produce_score(self, event: ScoreEvent) -> bool:
+        """Produces a score event (every transaction) to the scores topic."""
+        if not self._producer:
+            logger.error("producer_not_connected")
+            return False
+        try:
+            self._producer.produce(
+                topic=self.settings.kafka_scores_topic,
+                key=event.tx_id.encode("utf-8"),
+                value=event.model_dump_json().encode("utf-8"),
+                callback=self._delivery_callback,
+            )
+            self._producer.poll(0)
+            return True
+        except Exception as e:
+            logger.error("produce_failed", error=str(e))
+            return False
+
     def _delivery_callback(self, err, msg):
         """Callback for message delivery confirmation."""
         if err:

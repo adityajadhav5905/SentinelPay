@@ -8,7 +8,7 @@ import { Header } from '../components/layout/Header';
 import { analyticsApi } from '../api-integration/analytics';
 import { useLiveEvents } from '../hooks/useLiveEvents';
 import { Kpi, RangeTabs } from '../components/common/RangeTabs';
-import { LiveDot, SeverityBadge, SignalChips } from '../components/common/Badges';
+import { DecisionBadge, LiveDot, RiskBadge, SignalChips } from '../components/common/Badges';
 import { inr, num, timeOnly } from '../lib/format';
 import { CHART } from '../lib/chart';
 
@@ -31,9 +31,9 @@ export default function Dashboard() {
     const onEvent = useCallback((event) => {
         if (event.type === 'transaction.new') {
             setLive((prev) => [{ ...event.data, anomalySeverity: null }, ...prev].slice(0, 12));
-        } else if (event.type === 'transaction.scored') {
+        } else if (event.type === 'transaction.scored' || event.type === 'transaction.decided') {
             setLive((prev) => prev.map((t) => (t.txId === event.data.txId ? { ...t, ...event.data } : t)));
-            queryClient.invalidateQueries({ queryKey: ['overview'] });
+            if (event.type === 'transaction.decided') queryClient.invalidateQueries({ queryKey: ['overview'] });
         }
     }, [queryClient]);
     const connected = useLiveEvents(onEvent);
@@ -49,7 +49,7 @@ export default function Dashboard() {
 
     return (
         <div className="space-y-6">
-            <Header title="Dashboard" description="Payments received from the bank channel and what the fraud model flagged." />
+            <Header title="Dashboard" description="Payments received from the bank channel and what risk routing did with them." />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <RangeTabs value={range} onChange={setRange} />
@@ -60,9 +60,9 @@ export default function Dashboard() {
                 <Kpi label="Transactions" value={num(o?.transactions)} sub={`Average ${inr(o?.avgAmount)}`} />
                 <Kpi label="Volume" value={inr(o?.volume, { compact: true })} sub="Total amount processed" />
                 <Kpi
-                    label="Flagged by model"
+                    label="Held for review"
                     value={num(o?.flagged)}
-                    sub={`${o?.flagRate ?? 0}% of transactions`}
+                    sub={`${o?.flagRate ?? 0}% flagged or blocked`}
                     tone={o?.flagged ? 'bad' : undefined}
                 />
                 <Kpi
@@ -115,7 +115,10 @@ export default function Dashboard() {
                                 </div>
                                 <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                     <span className="font-mono">{t.customerId} · {t.channel} · {timeOnly(t.timestamp)}</span>
-                                    <SeverityBadge severity={t.anomalySeverity} score={t.anomalyScore} />
+                                    <span className="flex items-center gap-1">
+                                        <RiskBadge level={t.riskLevel} probability={t.fraudProbability} />
+                                        {t.decision && <DecisionBadge decision={t.decision} />}
+                                    </span>
                                 </div>
                                 {t.signals?.some((s) => s.level !== 'info') && (
                                     <div className="mt-2"><SignalChips signals={t.signals.filter((s) => s.level !== 'info')} max={3} /></div>
@@ -145,15 +148,17 @@ export default function Dashboard() {
                 </div>
 
                 <div className="card p-4">
-                    <h2 className="mb-3 text-sm font-semibold">Model flags by severity</h2>
+                    <h2 className="mb-1 text-sm font-semibold">Current decisions</h2>
+                    <p className="mb-3 text-xs text-muted-foreground">Verified means the customer confirmed a held payment.</p>
                     <div className="space-y-3">
-                        {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((s) => {
-                            const count = o?.severity?.[s] ?? 0;
-                            const width = o?.flagged ? Math.round((count / o.flagged) * 100) : 0;
+                        {['BLOCKED', 'FLAGGED', 'VERIFIED', 'APPROVED'].map((d) => {
+                            const count = o?.decisions?.[d] ?? 0;
+                            const decided = Object.values(o?.decisions ?? {}).reduce((a, b) => a + b, 0);
+                            const width = decided ? Math.round((count / decided) * 100) : 0;
                             return (
-                                <div key={s}>
+                                <div key={d}>
                                     <div className="mb-1 flex justify-between text-sm">
-                                        <SeverityBadge severity={s} />
+                                        <DecisionBadge decision={d} />
                                         <span>{num(count)}</span>
                                     </div>
                                     <div className="h-1.5 rounded-sm bg-muted">

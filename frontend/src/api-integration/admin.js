@@ -80,9 +80,21 @@ export const adminApi = {
         return data;
     },
 
-    // POST /admin/models/retrain
-    retrainModel: async (modelType) => {
-        const { data } = await adminClient.post('/admin/models/retrain', { modelType });
+    // GET /admin/models/retrain: labelled payments available, and the current or last run
+    getRetrainStatus: async () => {
+        const { data } = await adminClient.get('/admin/models/retrain');
+        return data;
+    },
+
+    // POST /admin/models/retrain: retrain XGBoost with the labelled payments (runs in the background)
+    startRetrain: async () => {
+        const { data } = await adminClient.post('/admin/models/retrain');
+        return data;
+    },
+
+    // POST /admin/models/activate: make a saved XGBoost version live (roll back)
+    activateModel: async (version) => {
+        const { data } = await adminClient.post('/admin/models/activate', { version });
         return data;
     }
 };

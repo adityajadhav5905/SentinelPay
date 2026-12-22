@@ -1,4 +1,5 @@
 import { cn } from '../../lib/utils';
+import { probability as formatProbability } from '../../lib/format';
 
 const TONE = {
     red: 'border-red-600/25 bg-red-600/10 text-red-700 dark:text-red-400',
@@ -25,6 +26,31 @@ export function SeverityBadge({ severity, score }) {
             {typeof score === 'number' && <span className="font-mono font-normal opacity-80">{score.toFixed(2)}</span>}
         </Badge>
     );
+}
+
+const RISK_TONE = { HIGH: 'red', MEDIUM: 'amber', LOW: 'green' };
+const RISK_LABEL = { HIGH: 'High risk', MEDIUM: 'Medium risk', LOW: 'Low risk' };
+
+/** XGBoost result for a transaction: risk level and P(fraud). null = not scored yet. */
+export function RiskBadge({ level, probability }) {
+    if (!level) return <span className="text-xs text-muted-foreground">Not scored</span>;
+    return (
+        <Badge tone={RISK_TONE[level] ?? 'grey'}>
+            {RISK_LABEL[level] ?? level}
+            {typeof probability === 'number' && (
+                <span className="font-mono font-normal opacity-80">{formatProbability(probability)}</span>
+            )}
+        </Badge>
+    );
+}
+
+const DECISION_TONE = { BLOCKED: 'red', FLAGGED: 'amber', VERIFIED: 'blue', APPROVED: 'green' };
+const DECISION_LABEL = { BLOCKED: 'Blocked', FLAGGED: 'Flagged', VERIFIED: 'Verified', APPROVED: 'Approved' };
+
+/** Current decision after risk routing and policy validation. null = not routed yet. */
+export function DecisionBadge({ decision }) {
+    if (!decision) return <span className="text-xs text-muted-foreground">Pending</span>;
+    return <Badge tone={DECISION_TONE[decision] ?? 'grey'}>{DECISION_LABEL[decision] ?? decision}</Badge>;
 }
 
 const SIGNAL_TONE = { high: 'red', medium: 'amber', info: 'grey' };

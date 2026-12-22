@@ -16,8 +16,11 @@
     "dev:analytics": "npm --prefix backend/services/analytics-service run dev",
     "dev:admin": "npm --prefix backend/services/admin-service run dev",
     "dev:ml": "cd backend/services/ml-service && py -m uvicorn src.main:app --port 8000",
-    "dev:backend": "npx concurrently -n ingest,notif,analytics,admin,ml -c green,yellow,magenta,red,gray \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\"",
-    "dev": "npx concurrently -n frontend,sim,ingest,notif,analytics,admin,ml -c green,cyan,green,yellow,magenta,red,gray \"npm:dev:frontend\" \"npm:dev:simulator\" \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\""
+    "dev:investigation": "cd backend/services/investigation-service && py -m uvicorn src.main:app --port 8001",
+    "ml:train": "cd backend/services/ml-service && py scripts/train_isolation_forest.py",
+    "ml:train:xgb": "cd backend/services/ml-service && py scripts/train_xgboost.py",
+    "dev:backend": "npx concurrently -n ingest,notif,analytics,admin,ml,agent -c green,yellow,magenta,red,gray,cyan \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\" \"npm:dev:investigation\"",
+    "dev": "npx concurrently -n frontend,sim,ingest,notif,analytics,admin,ml,agent -c green,cyan,green,yellow,magenta,red,gray,cyan \"npm:dev:frontend\" \"npm:dev:simulator\" \"npm:dev:ingestion\" \"npm:dev:notification\" \"npm:dev:analytics\" \"npm:dev:admin\" \"npm:dev:ml\" \"npm:dev:investigation\""
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

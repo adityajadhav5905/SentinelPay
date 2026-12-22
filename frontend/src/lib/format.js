@@ -27,3 +27,10 @@ export function pct(x, digits = 1) {
     if (x === null || x === undefined) return '-';
     return `${(Number(x) * 100).toFixed(digits)}%`;
 }
+
+/** P(fraud) as a percentage; small values keep two decimals so 0.4% and 0.04% differ. */
+export function probability(p) {
+    if (p === null || p === undefined) return '-';
+    const v = Number(p) * 100;
+    return `${v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)}%`;
+}

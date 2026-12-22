@@ -24,6 +24,28 @@ function backdated(count, gapMs) {
   return Array.from({ length: count }, (_, i) => new Date(now - (count - 1 - i) * gapMs).toISOString());
 }
 
+/**
+ * Two merchants at opposite ends of the map (at least 125 units apart; the map is 0-100,
+ * so the corners are about 141 apart). Of those pairs, the one starting closest to the
+ * customer's home; the first payment is at that end. Falls back to the farthest pair.
+ */
+const OPPOSITE_ENDS_MIN = 125;
+
+function oppositeEnds(bank, customer) {
+  const ms = bank.merchants;
+  let best = null;
+  let farthest = null;
+  for (let i = 0; i < ms.length; i++) {
+    for (let j = i + 1; j < ms.length; j++) {
+      const d = distance(ms[i].x, ms[i].y, ms[j].x, ms[j].y);
+      const [a, b] = homeDistance(customer, ms[i]) <= homeDistance(customer, ms[j]) ? [ms[i], ms[j]] : [ms[j], ms[i]];
+      if (!farthest || d > farthest.d) farthest = { d, pair: [a, b] };
+      if (d >= OPPOSITE_ENDS_MIN && (!best || homeDistance(customer, a) < homeDistance(customer, best[0]))) best = [a, b];
+    }
+  }
+  return best ?? farthest.pair;
+}
+
 function botDevice() {
   return `dev_bot_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -141,14 +163,15 @@ export const SCENARIOS = [
     code: 'IMPOSSIBLE_TRAVEL',
     name: 'Impossible travel',
     source: 'Project scenario 3',
-    description: 'Two payments at opposite ends of the map, 5 minutes apart.',
+    description: 'Two in-store payments at opposite ends of the map, 5 minutes apart.',
     build: (bank, c) => {
-      const near = bank.byHomeDistance(c)[0];
-      const far = [...bank.merchants].sort((a, b) => distance(b.x, b.y, near.x, near.y) - distance(a.x, a.y, near.x, near.y))[0];
+      // Genuine customers in the dataset often move 100+ map units within minutes, so only
+      // a jump between opposite ends of the map is unusual enough to count as impossible.
+      const [near, far] = oppositeEnds(bank, c);
       const [t1, t2] = backdated(2, 5 * 60_000);
       return [
-        buildPayment(bank, c, { merchant: near, timestamp: t1, scenario: 'IMPOSSIBLE_TRAVEL', isFraud: false }),
-        buildPayment(bank, c, { merchant: far, timestamp: t2, scenario: 'IMPOSSIBLE_TRAVEL', isFraud: true }),
+        buildPayment(bank, c, { merchant: near, timestamp: t1, channel: 'POS', scenario: 'IMPOSSIBLE_TRAVEL', isFraud: false }),
+        buildPayment(bank, c, { merchant: far, timestamp: t2, channel: 'POS', scenario: 'IMPOSSIBLE_TRAVEL', isFraud: true }),
       ];
     },
   },
