@@ -41,20 +41,6 @@ export function AuthProvider({ children }) {
         return data.user;
     };
 
-    const register = async (email, password, name, phone) => {
-        const data = await authApi.register(email, password, name, phone);
-        // Note: data will not contain a token yet. Returns { message, isVerified }
-        return data;
-    };
-
-    const verifyRegistration = async (email, otp) => {
-        const data = await authApi.verifyRegistration(email, otp);
-        localStorage.setItem('sentinelpay_token', data.token);
-        setToken(data.token);
-        setUser(data.user);
-        return data.user;
-    };
-
     const loginWithToken = (newToken) => {
         localStorage.setItem('sentinelpay_token', newToken);
         setLoading(true);
@@ -74,8 +60,6 @@ export function AuthProvider({ children }) {
             isAuthenticated: !!user,
             loading,
             login,
-            register,
-            verifyRegistration,
             logout,
             loginWithToken,
             token

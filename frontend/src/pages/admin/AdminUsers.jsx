@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '../../api-integration/admin';
 import { authApi } from '../../api-integration/auth';
-import { Loader2, Search, MoreVertical, Shield, UserX, UserCheck, Ban, RefreshCw, LogIn } from 'lucide-react';
+import { Search, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
+import { Header } from '../../components/layout/Header';
+import { Badge } from '../../components/common/Badges';
 
 export default function AdminUsers() {
     const [users, setUsers] = useState([]);
@@ -12,6 +14,25 @@ export default function AdminUsers() {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const { user: currentUser } = useAuth(); // To prevent banning self
+    const [showCreate, setShowCreate] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [newStaff, setNewStaff] = useState({ name: '', email: '', password: '', role: 'ANALYST' });
+
+    const handleCreateStaff = async (e) => {
+        e.preventDefault();
+        setCreating(true);
+        try {
+            await adminApi.createUser(newStaff);
+            toast.success(`Staff account created for ${newStaff.email}`);
+            setNewStaff({ name: '', email: '', password: '', role: 'ANALYST' });
+            setShowCreate(false);
+            loadUsers();
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Could not create the account');
+        } finally {
+            setCreating(false);
+        }
+    };
 
     useEffect(() => {
         loadUsers();
@@ -23,8 +44,8 @@ export default function AdminUsers() {
             const result = await adminApi.getUsers({ search, limit: 15, page });
             setUsers(result.data);
             setTotalPages(result.meta?.totalPages || 1);
-        } catch (error) {
-            toast.error('Failed to load users');
+        } catch {
+            toast.error('Could not load staff accounts');
         } finally {
             setLoading(false);
         }
@@ -34,193 +55,187 @@ export default function AdminUsers() {
         try {
             await adminApi.updateUserRole(userId, newRole);
             setUsers(users.map(u => u.id === userId ? { ...u, role: newRole } : u));
-            toast.success(`User updated to ${newRole}`);
+            toast.success(newRole === 'ADMIN' ? 'Account is now an admin' : 'Account is now an analyst');
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Failed to update role';
+            const errorMsg = error.response?.data?.error || 'Could not change the role';
             toast.error(errorMsg);
         }
     };
 
     const handleStatusChange = async (userId, currentStatus) => {
         const newStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-        if (currentStatus === 'ACTIVE' && !window.confirm('Are you sure you want to suspend this user?')) return;
+        if (currentStatus === 'ACTIVE' && !window.confirm('Suspend this account? The person will not be able to sign in.')) return;
 
         try {
             await adminApi.updateUserStatus(userId, newStatus);
             setUsers(users.map(u => u.id === userId ? { ...u, accountStatus: newStatus } : u));
-            toast.success(`User account is now ${newStatus}`);
+            toast.success(newStatus === 'ACTIVE' ? 'Account reactivated' : 'Account suspended');
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Failed to update status';
+            const errorMsg = error.response?.data?.error || 'Could not change the account status';
             toast.error(errorMsg);
         }
     };
 
     const handleForceReset = async (userId, userEmail) => {
-        if (!window.confirm(`Force password reset for ${userEmail} on their next login?`)) return;
+        if (!window.confirm(`Require ${userEmail} to set a new password at their next sign-in?`)) return;
         try {
             await adminApi.forcePasswordReset(userId, true);
-            toast.success('User flagged for forced password reset.');
+            toast.success('Password reset required at next sign-in');
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Failed to flag user for reset';
+            const errorMsg = error.response?.data?.error || 'Could not require a password reset';
             toast.error(errorMsg);
         }
     };
 
     const handleImpersonate = async (userId, userEmail) => {
-        if (!window.confirm(`Are you sure you want to impersonate ${userEmail}? This will log you in as them.`)) return;
+        if (!window.confirm(`Sign in as ${userEmail}? You will see the console exactly as they do, and you will need to sign in again as yourself afterwards.`)) return;
         try {
             const result = await authApi.impersonateUser(userId);
-            toast.success(`Impersonating ${userEmail}`);
+            toast.success(`Signed in as ${userEmail}`);
             // Set the new token and redirect home to assume their identity
             localStorage.setItem('sentinelpay_token', result.token);
             window.location.href = '/dashboard';
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Failed to impersonate user';
+            const errorMsg = error.response?.data?.error || 'Could not sign in as this account';
             toast.error(errorMsg);
         }
     };
 
+    const isActive = (u) => u.accountStatus === 'ACTIVE' || !u.accountStatus;
+
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-3xl font-bold text-foreground">User Management</h2>
-                <div className="relative w-64">
-                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <input
-                        type="text"
-                        placeholder="Search users..."
-                        className="w-full bg-black/40 border border-white/10 rounded-lg py-2 pl-9 pr-4 text-sm focus:ring-red-500 focus:border-red-500"
-                        value={search}
-                        onChange={e => {
-                            setSearch(e.target.value);
-                            setPage(1);
-                        }}
-                    />
-                </div>
-            </div>
-
-            <div className="border border-white/10 rounded-xl overflow-hidden bg-black/40">
-                <table className="w-full text-sm text-left">
-                    <thead className="bg-white/5 text-muted-foreground font-medium border-b border-white/10">
-                        <tr>
-                            <th className="px-6 py-4">User</th>
-                            <th className="px-6 py-4">Status</th>
-                            <th className="px-6 py-4">Role</th>
-                            <th className="px-6 py-4">Plan</th>
-                            <th className="px-6 py-4 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/10">
-                        {loading ? (
-                            <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="animate-spin h-6 w-6 mx-auto" /></td></tr>
-                        ) : users.map(user => (
-                            <tr key={user.id} className="hover:bg-white/5 transition-colors">
-                                <td className="px-6 py-4">
-                                    <div className="flex flex-col">
-                                        <span className="font-medium text-white">{user.name || 'No Name'}</span>
-                                        <span className="text-zinc-500 text-xs">{user.email}</span>
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4">
-                                    <span className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${user.accountStatus === 'ACTIVE' || !user.accountStatus ? 'bg-green-500/10 text-green-500' :
-                                        user.accountStatus === 'SUSPENDED' ? 'bg-yellow-500/10 text-yellow-500' : 'bg-red-500/10 text-red-500'
-                                        }`}>
-                                        {user.accountStatus || 'ACTIVE'}
-                                    </span>
-                                </td>
-                                <td className="px-6 py-4">
-                                    <span className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${user.role === 'ADMIN' ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'
-                                        }`}>
-                                        {user.role}
-                                    </span>
-                                </td>
-                                <td className="px-6 py-4 text-zinc-400">
-                                    {user.subscription?.plan || 'FREE'}
-                                </td>
-                                <td className="px-6 py-4 text-right">
-                                    <div className="flex justify-end gap-2">
-                                        {/* Status Toggle */}
-                                        {user.id !== currentUser.id && (
-                                            <button
-                                                onClick={() => handleStatusChange(user.id, user.accountStatus || 'ACTIVE')}
-                                                title={user.accountStatus === 'ACTIVE' || !user.accountStatus ? 'Suspend User' : 'Unsuspend User'}
-                                                className={`p-1.5 rounded-md transition-colors ${user.accountStatus === 'ACTIVE' || !user.accountStatus
-                                                    ? 'hover:bg-yellow-500/20 text-zinc-400 hover:text-yellow-500'
-                                                    : 'hover:bg-green-500/20 text-yellow-500 hover:text-green-500'
-                                                    }`}
-                                            >
-                                                {user.accountStatus === 'ACTIVE' || !user.accountStatus ? <Ban className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
-                                            </button>
-                                        )}
-
-                                        {/* Force Password Reset */}
-                                        <button
-                                            onClick={() => handleForceReset(user.id, user.email)}
-                                            title="Force Password Reset"
-                                            className="p-1.5 hover:bg-orange-500/20 text-zinc-400 hover:text-orange-500 rounded-md transition-colors"
-                                        >
-                                            <RefreshCw className="h-4 w-4" />
-                                        </button>
-
-                                        {/* Impersonate */}
-                                        {user.role !== 'ADMIN' && (
-                                            <button
-                                                onClick={() => handleImpersonate(user.id, user.email)}
-                                                title="Impersonate User"
-                                                className="p-1.5 hover:bg-blue-500/20 text-zinc-400 hover:text-blue-500 rounded-md transition-colors"
-                                            >
-                                                <LogIn className="h-4 w-4" />
-                                            </button>
-                                        )}
-
-                                        {/* Role Actions */}
-                                        {user.role !== 'ADMIN' && (
-                                            <button
-                                                onClick={() => handleRoleChange(user.id, 'ADMIN')}
-                                                title="Promote to Admin"
-                                                className="p-1.5 hover:bg-red-500/20 text-zinc-400 hover:text-red-500 rounded-md transition-colors"
-                                            >
-                                                <Shield className="h-4 w-4" />
-                                            </button>
-                                        )}
-                                        {user.role === 'ADMIN' && user.id !== currentUser.id && (
-                                            <button
-                                                onClick={() => handleRoleChange(user.id, 'USER')}
-                                                title="Demote to User"
-                                                className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-md transition-colors"
-                                            >
-                                                <UserX className="h-4 w-4" />
-                                            </button>
-                                        )}
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-
-            {totalPages > 1 && (
-                <div className="flex justify-center items-center space-x-4 pt-4">
-                    <button
-                        onClick={() => setPage(p => Math.max(1, p - 1))}
-                        disabled={page === 1}
-                        className="px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-white/10 transition-colors"
-                    >
-                        Previous
+        <div className="space-y-4">
+            <Header
+                title="Staff"
+                description="Bank staff who can sign in to the console. Only admins can see this page."
+                actions={
+                    <button type="button" onClick={() => setShowCreate((v) => !v)} className={showCreate ? 'btn btn-secondary' : 'btn btn-primary'}>
+                        {showCreate ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+                        {showCreate ? 'Cancel' : 'Add staff'}
                     </button>
-                    <span className="text-sm text-zinc-400">
-                        Page {page} of {totalPages}
-                    </span>
-                    <button
-                        onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                        disabled={page === totalPages}
-                        className="px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-white/10 transition-colors"
-                    >
-                        Next
-                    </button>
-                </div>
+                }
+            />
+
+            {showCreate && (
+                <form onSubmit={handleCreateStaff} className="card p-5">
+                    <h2 className="mb-1 text-sm font-semibold">New staff account</h2>
+                    <p className="mb-4 text-xs text-muted-foreground">Share the temporary password with the person directly. They can change it with "Forgot password" on the sign-in page.</p>
+                    <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-5">
+                        <div>
+                            <label htmlFor="staff-name" className="field-label">Full name</label>
+                            <input id="staff-name" required className="input" value={newStaff.name} onChange={(e) => setNewStaff({ ...newStaff, name: e.target.value })} />
+                        </div>
+                        <div>
+                            <label htmlFor="staff-email" className="field-label">Email</label>
+                            <input id="staff-email" required type="email" className="input" value={newStaff.email} onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })} />
+                        </div>
+                        <div>
+                            <label htmlFor="staff-password" className="field-label">Temporary password, 8+ characters</label>
+                            <input id="staff-password" required type="password" minLength={8} autoComplete="new-password" className="input" value={newStaff.password} onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })} />
+                        </div>
+                        <div>
+                            <label htmlFor="staff-role" className="field-label">Role</label>
+                            <select id="staff-role" className="input" value={newStaff.role} onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })}>
+                                <option value="ANALYST">Analyst</option>
+                                <option value="ADMIN">Admin</option>
+                            </select>
+                        </div>
+                        <button type="submit" disabled={creating} className="btn btn-primary">
+                            {creating ? 'Creating' : 'Create account'}
+                        </button>
+                    </div>
+                </form>
             )}
+
+            <div className="relative max-w-sm">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                    type="text"
+                    placeholder="Search by name or email"
+                    aria-label="Search staff"
+                    className="input pl-9"
+                    value={search}
+                    onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                    }}
+                />
+            </div>
+
+            <div className="card overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="data-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Status</th>
+                                <th>Role</th>
+                                <th className="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">Loading</td></tr>
+                            ) : users.length === 0 ? (
+                                <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">No staff accounts match.</td></tr>
+                            ) : users.map((u) => {
+                                const self = u.id === currentUser?.id;
+                                return (
+                                    <tr key={u.id}>
+                                        <td>
+                                            <div className="font-medium">{u.name || 'No name'}{self && <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span>}</div>
+                                            <div className="text-xs text-muted-foreground">{u.email}</div>
+                                        </td>
+                                        <td>
+                                            <Badge tone={isActive(u) ? 'green' : u.accountStatus === 'SUSPENDED' ? 'amber' : 'red'}>
+                                                {isActive(u) ? 'Active' : u.accountStatus === 'SUSPENDED' ? 'Suspended' : u.accountStatus}
+                                            </Badge>
+                                        </td>
+                                        <td>{u.role === 'ADMIN' ? 'Admin' : 'Analyst'}</td>
+                                        <td>
+                                            <div className="flex flex-wrap justify-end gap-1.5">
+                                                {!self && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleStatusChange(u.id, u.accountStatus || 'ACTIVE')}>
+                                                        {isActive(u) ? 'Suspend' : 'Reactivate'}
+                                                    </button>
+                                                )}
+                                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleForceReset(u.id, u.email)}>
+                                                    Require password reset
+                                                </button>
+                                                {u.role !== 'ADMIN' && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleImpersonate(u.id, u.email)}>
+                                                        Sign in as
+                                                    </button>
+                                                )}
+                                                {u.role !== 'ADMIN' && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleRoleChange(u.id, 'ADMIN')}>
+                                                        Make admin
+                                                    </button>
+                                                )}
+                                                {u.role === 'ADMIN' && !self && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleRoleChange(u.id, 'ANALYST')}>
+                                                        Make analyst
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+
+                {totalPages > 1 && (
+                    <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
+                        <span>Page {page} of {totalPages}</span>
+                        <div className="flex gap-2">
+                            <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="btn btn-secondary btn-sm">Previous</button>
+                            <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="btn btn-secondary btn-sm">Next</button>
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

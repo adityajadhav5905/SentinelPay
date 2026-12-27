@@ -19,3 +19,5 @@ __pycache__/
 *.tmp
 .DS_Store
 Thumbs.db
+# The shared template is meant to be committed
+!.env.example

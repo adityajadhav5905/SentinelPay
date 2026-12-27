@@ -1,1218 +1,790 @@
 import { Router, Request, Response } from 'express';
-import { prisma } from '@sentinelpay/database';
-
-interface AuthenticatedRequest extends Request {
-    auth?: {
-        userId: string;
-        sessionId?: string;
-    };
-}
+import { prisma, Prisma } from '@sentinelpay/database';
+import { sseManager } from '../services/sse.service';
+import { computeSignals } from '../services/signals';
+import { requireAdmin } from '../middleware/auth.middleware';
+import { applyAnalystLabel, applyCustomerReply, DecisionState } from '../services/policy';
+import { DECISION_SELECT, DecisionTx, announceDecision, loadDecisionTx, reasonsOf, requestInvestigation } from '../services/decisions';
 
 const router = Router();
 
-// ============================================
-// Dashboard Stats
-// ============================================
-
 /**
- * @swagger
- * components:
- *   schemas:
- *     StatMetric:
- *       type: object
- *       properties:
- *         value:
- *           type: string
- *           example: "1,234"
- *         change:
- *           type: string
- *           example: "+12.5%"
- *         trend:
- *           type: string
- *           enum: [up, down]
- *           example: "up"
- *     DashboardStats:
- *       type: object
- *       properties:
- *         totalTransactions:
- *           $ref: '#/components/schemas/StatMetric'
- *         anomaliesDetected:
- *           $ref: '#/components/schemas/StatMetric'
- *         systemStatus:
- *           type: object
- *           properties:
- *             value:
- *               type: string
- *               example: "99.9%"
- *             status:
- *               type: string
- *               example: "Operational"
- *     TrendPoint:
- *       type: object
- *       properties:
- *         time:
- *           type: string
- *           example: "10:00"
- *         value:
- *           type: number
- *           example: 150
- *         anomalies:
- *           type: number
- *           example: 2
- *     Anomaly:
- *       type: object
- *       properties:
- *         id:
- *           type: string
- *           example: "tx_123"
- *         user:
- *           type: string
- *           example: "user_555"
- *         score:
- *           type: number
- *           example: 0.95
- *         type:
- *           type: string
- *           example: "High Frequency"
- *         severity:
- *           type: string
- *           enum: [low, medium, high, critical]
- *           example: "high"
- *         timestamp:
- *           type: string
- *           format: date-time
- *         status:
- *           type: string
- *           enum: [Pending, Resolved]
- *     RecentActivity:
- *       type: object
- *       properties:
- *         id:
- *           type: string
- *         type:
- *           type: string
- *         description:
- *           type: string
- *         timestamp:
- *           type: string
- *         severity:
- *           type: string
+ * Admin analysis API for the bank console.
+ * Every route requires a staff login (requireAuth is applied in app.ts).
+ * Amounts are stored at the dataset's scale; the console shows them in ₹.
  */
 
+// ----------------------------------------------------------------------------
+// Helpers
+// ----------------------------------------------------------------------------
+
+const RANGES: Record<string, number | null> = {
+    '1h': 3_600_000,
+    '24h': 24 * 3_600_000,
+    '7d': 7 * 24 * 3_600_000,
+    '30d': 30 * 24 * 3_600_000,
+    all: null,
+};
+
+function rangeStart(range: unknown): Date | null {
+    const ms = RANGES[String(range ?? '24h')] ?? RANGES['24h'];
+    return ms === null ? null : new Date(Date.now() - ms);
+}
+
+const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+const DECISIONS = ['APPROVED', 'FLAGGED', 'VERIFIED', 'BLOCKED'];
+
+/** Simulator ground truth is only shown to admins (and only for evaluation). */
+function present(tx: any, isAdmin: boolean) {
+    const { simScenario, simIsFraud, ...rest } = tx;
+    return {
+        ...rest,
+        signals: computeSignals(tx),
+        ...(isAdmin ? { simulation: { scenario: simScenario, isFraud: simIsFraud } } : {}),
+    };
+}
+
+function isAdmin(req: Request) {
+    return req.user?.role === 'ADMIN';
+}
+
+function intParam(v: unknown, def: number, max: number) {
+    const n = parseInt(String(v ?? ''), 10);
+    return Number.isFinite(n) && n > 0 ? Math.min(n, max) : def;
+}
+
+// ----------------------------------------------------------------------------
+// Live stream
+// ----------------------------------------------------------------------------
+
 /**
  * @swagger
- * /analytics/stats:
+ * /events:
  *   get:
- *     summary: Get dashboard stats overview
- *     tags: [Analytics]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Dashboard statistics
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/DashboardStats'
+ *     summary: Live stream (SSE) of new and scored transactions
+ *     description: Pass the login token as ?token= (EventSource cannot send headers). Events are transaction.new and transaction.scored.
+ *     tags: [Live]
  */
-router.get('/analytics/stats', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        const now = new Date();
-        const range = (req.query.range as string) || '24h';
-        const batchId = req.query.batchId as string;
-        console.log('STATS REQUEST - BatchID:', batchId);
-
-        // Base where clauses
-        const txWhere: any = { userId };
-        const anomalyWhere: any = {
-            userId,
-            severity: { in: ['HIGH', 'CRITICAL'] } // User Requirement: Only show HIGH and CRITICAL count
-        };
-
-        if (batchId) {
-            if (batchId === 'live') {
-                txWhere.source = 'REALTIME_API';
-                anomalyWhere.transaction = { source: 'REALTIME_API' };
-            } else {
-                txWhere.batchId = batchId;
-                anomalyWhere.transaction = { batchId };
-            }
-        } else if (range !== 'all') {
-            // Time filtering
-            let startDate: Date;
-            switch (range) {
-                case '24h':
-                    startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-                    break;
-                case '7d':
-                    startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                    break;
-                case '30d':
-                    startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-                    break;
-                case '1y':
-                    startDate = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
-                    break;
-                default:
-                    startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000); // Fallback to 24h
-            }
-            txWhere.ingestedAt = { gte: startDate };
-            anomalyWhere.detectedAt = { gte: startDate };
-        }
-
-        // Total transactions
-        const totalTransactions = await prisma.transaction.count({
-            where: txWhere
-        });
-
-        // Anomalies detected
-        const anomaliesDetected = await prisma.anomaly.count({
-            where: anomalyWhere
-        });
-
-        // Anomaly rate for anomalies card
-        const anomalyRate = totalTransactions > 0
-            ? (anomaliesDetected / totalTransactions * 100).toFixed(1)
-            : '0';
-
-        // Transaction growth: current week vs previous week
-        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-        const [currentWeekTx, prevWeekTx] = await Promise.all([
-            prisma.transaction.count({ where: { userId, ingestedAt: { gte: sevenDaysAgo } } }),
-            prisma.transaction.count({ where: { userId, ingestedAt: { gte: fourteenDaysAgo, lt: sevenDaysAgo } } })
-        ]);
-        let txGrowth = '0';
-        if (prevWeekTx > 0) {
-            txGrowth = ((currentWeekTx - prevWeekTx) / prevWeekTx * 100).toFixed(0);
-        } else if (currentWeekTx > 0) {
-            txGrowth = '100';
-        }
-        const txGrowthNum = Number(txGrowth);
-
-        res.json({
-            totalTransactions: {
-                value: totalTransactions.toLocaleString(),
-                change: `${txGrowthNum >= 0 ? '+' : ''}${txGrowth}%`,
-                trend: txGrowthNum >= 0 ? 'up' : 'down'
-            },
-            anomaliesDetected: {
-                value: anomaliesDetected.toString(),
-                change: `${anomalyRate}% rate`,
-                trend: Number(anomalyRate) <= 10 ? 'up' : 'down'
-            },
-            systemStatus: {
-                value: '99.9%',
-                status: 'Operational'
-            }
-        });
-    } catch (error) {
-        console.error('Error fetching stats:', error);
-        res.status(500).json({ error: 'Failed to fetch stats' });
-    }
+router.get('/events', (req: Request, res: Response) => {
+    sseManager.subscribe(req, res, req.user!.userId, req.user!.role);
 });
 
-// ============================================
-// Trends Chart Data
-// ============================================
+// ----------------------------------------------------------------------------
+// Transactions
+// ----------------------------------------------------------------------------
 
 /**
  * @swagger
- * /analytics/trends:
+ * /transactions:
  *   get:
- *     summary: Get time-series trend data for charts
- *     tags: [Analytics]
- *     security:
- *       - bearerAuth: []
+ *     summary: List transactions (newest first) with filters
+ *     tags: [Transactions]
  *     parameters:
- *       - in: query
- *         name: range
- *         schema:
- *           type: string
- *           enum: [24h, 7d, 30d]
- *         description: Time range for trends (default 24h)
- *     responses:
- *       200:
- *         description: Array of trend points
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/TrendPoint'
+ *       - { in: query, name: page, schema: { type: integer } }
+ *       - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+ *       - { in: query, name: range, schema: { type: string, enum: [1h, 24h, 7d, 30d, all] } }
+ *       - { in: query, name: customerId, schema: { type: string } }
+ *       - { in: query, name: channel, schema: { type: string, enum: [POS, Mobile, Web] } }
+ *       - { in: query, name: category, schema: { type: string } }
+ *       - { in: query, name: flag, schema: { type: string, enum: [FLAGGED, UNFLAGGED, LOW, MEDIUM, HIGH, CRITICAL] } }
+ *       - { in: query, name: risk, schema: { type: string, enum: [ELEVATED, LOW, MEDIUM, HIGH] }, description: XGBoost risk level (ELEVATED = MEDIUM or HIGH) }
+ *       - { in: query, name: label, schema: { type: string, enum: [FRAUD, GENUINE, UNLABELED] } }
+ *       - { in: query, name: decision, schema: { type: string, enum: [HELD, APPROVED, FLAGGED, VERIFIED, BLOCKED] }, description: Current decision (HELD = FLAGGED or BLOCKED) }
+ *       - { in: query, name: search, schema: { type: string }, description: txId, customer id or merchant name }
  */
-router.get('/analytics/trends', async (req: AuthenticatedRequest, res: Response) => {
+router.get('/transactions', async (req: Request, res: Response) => {
     try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+        const page = intParam(req.query.page, 1, 100_000);
+        const limit = intParam(req.query.limit, 25, 100);
+        const where: Prisma.TransactionWhereInput = {};
 
-        const range = (req.query.range as string) || '24h';
-        const batchId = req.query.batchId as string;
+        const since = req.query.range ? rangeStart(req.query.range) : null;
+        if (since) where.timestamp = { gte: since };
+        if (req.query.customerId) where.customerId = String(req.query.customerId);
+        if (req.query.channel) where.channel = String(req.query.channel);
+        if (req.query.category) where.category = String(req.query.category);
 
-        let hoursBack: number;
-        let truncUnit: string;
-        let labelFormat: string;
-        let startDate: Date;
+        const flag = String(req.query.flag ?? '');
+        if (flag === 'FLAGGED') where.anomalySeverity = { not: null };
+        else if (flag === 'UNFLAGGED') where.anomalySeverity = null;
+        else if (SEVERITIES.includes(flag)) where.anomalySeverity = flag as any;
 
-        if (range === 'all') {
-            const firstTx = await prisma.transaction.findFirst({
-                where: { userId },
-                orderBy: { ingestedAt: 'asc' },
-                select: { ingestedAt: true }
-            });
-            const defaultStart = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000); // 1 year fallback
-            startDate = firstTx && firstTx.ingestedAt < defaultStart ? firstTx.ingestedAt : defaultStart;
-            truncUnit = 'month';
-            labelFormat = 'Mon YYYY';     // Jan 2026
-        } else {
-            switch (range) {
-                case '1y':
-                    hoursBack = 365 * 24;
-                    truncUnit = 'month';
-                    labelFormat = 'Mon YYYY';     // Jan 2026
-                    break;
-                case '7d':
-                    hoursBack = 7 * 24;
-                    truncUnit = 'day';
-                    labelFormat = 'Dy';           // Mon, Tue, Wed...
-                    break;
-                case '30d':
-                    hoursBack = 30 * 24;
-                    truncUnit = 'day';
-                    labelFormat = 'MM/DD';        // 02/14
-                    break;
-                default: // 24h
-                    hoursBack = 24;
-                    truncUnit = 'hour';
-                    labelFormat = 'HH24:MI';      // 14:00
-            }
-            startDate = new Date(Date.now() - hoursBack * 60 * 60 * 1000);
-        }
+        const risk = String(req.query.risk ?? '');
+        if (risk === 'ELEVATED') where.riskLevel = { in: ['MEDIUM', 'HIGH'] };
+        else if (['LOW', 'MEDIUM', 'HIGH'].includes(risk)) where.riskLevel = risk;
 
-        // Build WHERE conditions
-        let txBatchFilter = '';
-        let anomalyBatchFilter = '';
-        if (batchId) {
-            if (batchId === 'live') {
-                txBatchFilter = `AND t."source" = 'REALTIME_API'`;
-                anomalyBatchFilter = `AND EXISTS (
-                    SELECT 1 FROM transactions t2
-                    WHERE t2.id = a."transactionId"
-                    AND t2."source" = 'REALTIME_API'
-                )`;
-            } else {
-                txBatchFilter = `AND t."batchId" = '${batchId}'`;
-                anomalyBatchFilter = `AND EXISTS (
-                    SELECT 1 FROM transactions t2
-                    WHERE t2.id = a."transactionId"
-                    AND t2."batchId" = '${batchId}'
-                )`;
-            }
-        }
+        const label = String(req.query.label ?? '');
+        if (label === 'FRAUD' || label === 'GENUINE') where.analystLabel = label;
+        else if (label === 'UNLABELED') where.analystLabel = null;
 
-        // Single query: generate time buckets, left-join transactions and anomalies
-        const result = await prisma.$queryRawUnsafe(`
-            WITH buckets AS (
-                SELECT generate_series(
-                    date_trunc('${truncUnit}', $1::timestamptz),
-                    date_trunc('${truncUnit}', NOW()),
-                    '1 ${truncUnit}'::interval
-                ) AS bucket
-            ),
-            tx_counts AS (
-                SELECT date_trunc('${truncUnit}', t."ingestedAt") AS bucket, COUNT(*) AS cnt
-                FROM transactions t
-                WHERE t."userId" = $2
-                AND t."ingestedAt" >= $1
-                ${txBatchFilter}
-                GROUP BY 1
-            ),
-            anomaly_counts AS (
-                SELECT date_trunc('${truncUnit}', t."ingestedAt") AS bucket, COUNT(*) AS cnt
-                FROM anomalies a
-                JOIN transactions t ON t.id = a."transactionId"
-                WHERE a."userId" = $2
-                AND t."ingestedAt" >= $1
-                ${anomalyBatchFilter}
-                GROUP BY 1
-            )
-            SELECT
-                b.bucket AS "timestamp",
-                to_char(b.bucket, '${labelFormat}') AS "label",
-                COALESCE(tc.cnt, 0)::int AS "transactions",
-                COALESCE(ac.cnt, 0)::int AS "anomalies"
-            FROM buckets b
-            LEFT JOIN tx_counts tc ON tc.bucket = b.bucket
-            LEFT JOIN anomaly_counts ac ON ac.bucket = b.bucket
-            ORDER BY b.bucket
-        `, startDate, userId) as { timestamp: Date; label: string; transactions: number; anomalies: number }[];
+        const decision = String(req.query.decision ?? '');
+        if (decision === 'HELD') where.decision = { in: ['FLAGGED', 'BLOCKED'] };
+        else if (DECISIONS.includes(decision)) where.decision = decision as DecisionState;
 
-        const finalData = result.map(r => ({
-            time: r.label,
-            value: Number(r.transactions),
-            anomalies: Number(r.anomalies),
-            timestamp: r.timestamp
-        }));
-
-        res.json(finalData);
-    } catch (error) {
-        console.error('Error fetching trends:', error);
-        res.status(500).json({ error: 'Failed to fetch trends' });
-    }
-});
-
-// ============================================
-// Recent Activity
-// ============================================
-
-/**
- * @swagger
- * /analytics/activity/recent:
- *   get:
- *     summary: Get recent anomaly activity
- *     tags: [Analytics]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: List of recent activities
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/RecentActivity'
- */
-router.get('/analytics/activity/recent', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        const recentAnomalies = await prisma.anomaly.findMany({
-            where: { userId: userId },
-            take: 10,
-            orderBy: { detectedAt: 'desc' },
-            include: {
-                transaction: true
-            }
-        });
-
-        const activity = recentAnomalies.map(a => ({
-            id: a.id,
-            type: (a.ruleViolations && a.ruleViolations.length > 0) ? a.ruleViolations[0] : 'ML Anomaly',
-            description: a.explanation ? a.explanation.substring(0, 100) : 'Suspicious activity detected',
-            timestamp: a.detectedAt.toISOString(),
-            severity: a.severity
-        }));
-
-        res.json(activity);
-    } catch (error) {
-        console.error('Error fetching recent activity:', error);
-        res.status(500).json({ error: 'Failed to fetch recent activity' });
-    }
-});
-
-// ============================================
-// Real-Time SSE Feed
-// ============================================
-
-/**
- * @swagger
- * /events/anomalies:
- *   get:
- *     summary: Real-time SSE stream for anomalies
- *     tags: [Analytics]
- *     security:
- *       - bearerAuth: []
- *     description: Server-Sent Events endpoint. Connect with EventSource.
- */
-router.get('/events/anomalies', (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.auth?.userId;
-    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-    // Subscribe to SSE
-    // Requires verified sse.service.ts subscribe(req, res, userId)
-    import('../services/sse.service').then(({ sseManager }) => {
-        sseManager.subscribe(req, res, userId);
-    });
-});
-
-
-// ============================================
-// Anomalies List
-// ============================================
-
-/**
- * @swagger
- * /anomalies:
- *   get:
- *     summary: List anomalies with pagination and filtering
- *     tags: [Analytics]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           default: 1
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 10
- *       - in: query
- *         name: filter
- *         schema:
- *           type: string
- *           enum: [LOW, MEDIUM, HIGH, CRITICAL]
- *         description: Filter by severity
- *       - in: query
- *         name: search
- *         schema:
- *           type: string
- *         description: Search by Transaction ID or User ID
- *     responses:
- *       200:
- *         description: Paginated anomalies list
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 data:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/Anomaly'
- *                 pagination:
- *                   type: object
- *                   properties:
- *                     total:
- *                       type: integer
- *                     page:
- *                       type: integer
- *                     pages:
- *                       type: integer
- */
-router.get('/anomalies', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId || req.query.userId as string;
-        if (!userId) {
-            console.log('Unauthorized request to /anomalies: Missing userId');
-            return res.status(401).json({ error: 'Unauthorized' });
-        }
-
-        const page = parseInt(req.query.page as string) || 1;
-        const limit = Math.min(parseInt(req.query.limit as string) || 10, 100);
-        const filter = req.query.filter as string;
-        const status = req.query.status as string; // 'Resolved' or 'Pending'
-        const search = req.query.search as string;
-
-        const batchId = req.query.batchId as string;
-
-        const where: any = { userId: userId };
-
-        // Batch Filter
-        if (batchId) {
-            if (batchId === 'live') {
-                where.transaction = { source: 'REALTIME_API' };
-            } else {
-                where.transaction = { batchId: batchId };
-            }
-        }
-
-        // Severity filter
-        if (filter && ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(filter.toUpperCase())) {
-            where.severity = filter.toUpperCase();
-        }
-
-        // Status filter
-        if (status === 'Resolved') {
-            where.isFalsePositive = true;
-        } else if (status === 'Pending') {
-            where.isFalsePositive = false;
-        }
-
-        // Search by transaction ID
+        const search = String(req.query.search ?? '').trim();
         if (search) {
-            // Merge with existing transaction filter if any
-            where.transaction = {
-                ...(where.transaction || {}),
-                OR: [
-                    { txId: { contains: search, mode: 'insensitive' } },
-                    { merchant: { contains: search, mode: 'insensitive' } }
-                ]
-            };
+            where.OR = [
+                { txId: { contains: search, mode: 'insensitive' } },
+                { customerId: { contains: search, mode: 'insensitive' } },
+                { merchant: { name: { contains: search, mode: 'insensitive' } } },
+            ];
         }
 
-        console.log('--- DEBUG ANOMALIES ---');
-        console.log('User:', userId);
-        console.log('Batch:', batchId);
-        console.log('Where:', JSON.stringify(where, null, 2));
-
-        const [total, anomalies] = await Promise.all([
-            prisma.anomaly.count({ where }),
-            prisma.anomaly.findMany({
+        const [rows, total] = await Promise.all([
+            prisma.transaction.findMany({
                 where,
+                orderBy: { timestamp: 'desc' },
                 skip: (page - 1) * limit,
                 take: limit,
-                orderBy: { detectedAt: 'desc' },
-                include: {
-                    transaction: true
-                }
-            })
+                include: { merchant: { select: { name: true } } },
+            }),
+            prisma.transaction.count({ where }),
         ]);
 
-        const data = anomalies.map(a => ({
-            id: a.id,
-            displayId: a.transaction?.txId || a.id.substring(0, 8),
-            user: a.userId,
-            score: a.score,
-            type: a.ruleViolations[0] || 'ML Detection',
-            severity: a.severity.toLowerCase(),
-            timestamp: a.detectedAt.toISOString(),
-            status: a.isFalsePositive ? 'Resolved' : 'Pending',
-            merchant: a.transaction?.merchant || 'N/A',
-            amount: a.transaction?.amount ? Number(a.transaction.amount) : 0,
-            currency: a.transaction?.currency || 'USD',
-            explanation: a.explanation || 'No details available'
-        }));
-
+        // The list never shows simulator ground truth
         res.json({
-            data,
-            pagination: {
-                total,
-                page,
-                pages: Math.ceil(total / limit)
-            }
+            data: rows.map(r => present(r, false)),
+            total,
+            page,
+            pages: Math.max(1, Math.ceil(total / limit)),
         });
     } catch (error) {
-        console.error('Error fetching anomalies:', error);
-        res.status(500).json({ error: 'Failed to fetch anomalies' });
+        console.error('Error listing transactions:', error);
+        res.status(500).json({ error: 'Failed to list transactions' });
     }
 });
 
-// ============================================
-// Resolve Anomaly
-// ============================================
+/**
+ * @swagger
+ * /transactions/{id}:
+ *   get:
+ *     summary: Full transaction detail (features, signals, anomaly result, customer context)
+ *     tags: [Transactions]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string }, description: internal id or txId }
+ */
+router.get('/transactions/:id', async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const tx = await prisma.transaction.findFirst({
+            where: { OR: [{ id }, { txId: id }] },
+            include: {
+                merchant: true,
+                customer: true,
+                labeledBy: { select: { id: true, name: true, email: true } },
+                customerAlerts: { orderBy: { createdAt: 'asc' } },
+                investigationResult: true,
+            },
+        });
+        if (!tx) return res.status(404).json({ error: 'Transaction not found' });
+
+        const recent = await prisma.transaction.findMany({
+            where: { customerId: tx.customerId, id: { not: tx.id } },
+            orderBy: { timestamp: 'desc' },
+            take: 10,
+            include: { merchant: { select: { name: true } } },
+        });
+
+        res.json({
+            ...present(tx, isAdmin(req)),
+            recentTransactions: recent.map(r => present(r, false)),
+        });
+    } catch (error) {
+        console.error('Error fetching transaction:', error);
+        res.status(500).json({ error: 'Failed to fetch transaction' });
+    }
+});
 
 /**
  * @swagger
- * /anomalies/{id}:
+ * /transactions/{id}/label:
  *   patch:
- *     summary: Update anomaly status (Resolve/Feedback)
- *     tags: [Analytics]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
+ *     summary: Analyst feedback - mark a transaction as FRAUD or GENUINE (null clears it)
+ *     description: The label is training data for the next model version. It also changes the decision - GENUINE releases a held payment as VERIFIED (unless the customer said it was not theirs), FRAUD blocks it.
+ *     tags: [Transactions]
  *     requestBody:
  *       content:
  *         application/json:
  *           schema:
  *             type: object
  *             properties:
- *               isFalsePositive:
- *                 type: boolean
- *               feedbackNotes:
- *                 type: string
- *     responses:
- *       200:
- *         description: Anomaly updated
+ *               label: { type: string, enum: [FRAUD, GENUINE], nullable: true }
+ *               note: { type: string }
  */
-router.patch('/anomalies/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/transactions/:id/label', async (req: Request, res: Response) => {
     try {
-        const userId = req.auth?.userId;
-        if (!userId) {
-            return res.status(401).json({ error: 'Unauthorized' });
+        const { id } = req.params;
+        const { label, note } = req.body ?? {};
+        if (label !== null && label !== 'FRAUD' && label !== 'GENUINE') {
+            return res.status(400).json({ error: 'label must be FRAUD, GENUINE or null' });
         }
+
+        const found = await prisma.transaction.findFirst({ where: { OR: [{ id }, { txId: id }] }, select: { id: true } });
+        if (!found) return res.status(404).json({ error: 'Transaction not found' });
+        const tx = (await loadDecisionTx({ id: found.id }))!;
+        const lastReply = await prisma.customerAlert.findFirst({
+            where: { transactionId: tx.id, reply: { not: null } },
+            orderBy: { repliedAt: 'desc' },
+            select: { reply: true },
+        });
+        const change = applyAnalystLabel(
+            { decision: tx.decision as DecisionState | null, decisionSource: tx.decisionSource, customerReply: lastReply?.reply ?? null },
+            label,
+        );
+
+        const now = new Date();
+        const updated = await prisma.transaction.update({
+            where: { id: tx.id },
+            data: {
+                analystLabel: label,
+                labelNote: label ? (typeof note === 'string' ? note.slice(0, 1000) : null) : null,
+                labeledById: label ? req.user!.userId : null,
+                labeledAt: label ? now : null,
+                ...(change && {
+                    decision: change.decision,
+                    decisionSource: 'ANALYST',
+                    decisionReasons: [...reasonsOf(tx), change.reason] as unknown as Prisma.InputJsonValue,
+                    decidedAt: now,
+                    flaggedAt: tx.flaggedAt ?? (change.decision === 'BLOCKED' ? now : null),
+                }),
+            },
+            include: {
+                merchant: true,
+                customer: true,
+                labeledBy: { select: { id: true, name: true, email: true } },
+            },
+        });
+
+        await prisma.auditLog.create({
+            data: {
+                userId: req.user!.userId,
+                action: 'TRANSACTION_LABELED',
+                details: {
+                    transactionId: updated.id, txId: updated.txId, label, note: note ?? null,
+                    ...(change && { from: tx.decision, to: change.decision }),
+                },
+            },
+        });
+
+        sseManager.broadcast('transaction.labeled', { txId: updated.txId, analystLabel: updated.analystLabel });
+        if (change) {
+            const decided = await loadDecisionTx({ id: tx.id });
+            if (decided) await announceDecision(decided, 'ANALYST');
+        }
+        res.json(present(updated, isAdmin(req)));
+    } catch (error) {
+        console.error('Error labelling transaction:', error);
+        res.status(500).json({ error: 'Failed to label transaction' });
+    }
+});
+
+/**
+ * @swagger
+ * /transactions/{id}/customer-reply:
+ *   post:
+ *     summary: Record the customer's reply to a "Was this you?" alert (YES releases the payment, NO blocks it)
+ *     description: Staff record a reply taken by phone or SMS. Only for payments that were flagged or blocked.
+ *     tags: [Transactions]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               reply: { type: string, enum: [YES, NO] }
+ */
+router.post('/transactions/:id/customer-reply', async (req: Request, res: Response) => {
+    try {
+        const reply = req.body?.reply;
+        if (reply !== 'YES' && reply !== 'NO') return res.status(400).json({ error: 'reply must be YES or NO' });
 
         const { id } = req.params;
-        const { isFalsePositive, feedbackReason, feedbackNotes } = req.body;
+        const found = await prisma.transaction.findFirst({ where: { OR: [{ id }, { txId: id }] }, select: { id: true } });
+        if (!found) return res.status(404).json({ error: 'Transaction not found' });
+        const tx = (await loadDecisionTx({ id: found.id }))!;
 
-        const anomaly = await prisma.anomaly.findUnique({
-            where: { id }
-        });
-
-        if (!anomaly) {
-            return res.status(404).json({ error: 'Anomaly not found' });
+        const next = applyCustomerReply({ decision: tx.decision as DecisionState | null, decisionSource: tx.decisionSource }, reply);
+        if (!next) {
+            const error = tx.decisionSource === 'ANALYST' && tx.decision === 'BLOCKED'
+                ? 'An analyst confirmed this payment as fraud; a YES reply cannot release it'
+                : 'Only a flagged or blocked payment can be confirmed by the customer';
+            return res.status(409).json({ error });
         }
 
-        if (anomaly.userId !== userId) {
-            return res.status(403).json({ error: 'Forbidden' });
-        }
+        const now = new Date();
+        const reason = reply === 'YES'
+            ? { code: 'CUSTOMER_CONFIRMED', text: 'Customer confirmed the payment (replied YES)' }
+            : { code: 'CUSTOMER_DENIED', text: 'Customer said the payment was not theirs (replied NO)' };
 
-        // Encode structured reason + optional notes into feedbackNotes
-        // Format: "[REASON_CODE] optional notes text"
-        let combinedNotes = anomaly.feedbackNotes;
-        if (feedbackReason || feedbackNotes !== undefined) {
-            const parts: string[] = [];
-            if (feedbackReason) parts.push(`[${feedbackReason}]`);
-            if (feedbackNotes) parts.push(feedbackNotes);
-            combinedNotes = parts.join(' ') || null;
-        }
-
-        const updated = await prisma.anomaly.update({
-            where: { id },
-            data: {
-                isFalsePositive: isFalsePositive !== undefined ? isFalsePositive : anomaly.isFalsePositive,
-                feedbackNotes: combinedNotes,
-                feedbackAt: new Date()
-            }
-        });
-
-        res.json(updated);
-    } catch (error) {
-        console.error('Error updating anomaly:', error);
-        res.status(500).json({ error: 'Failed to update anomaly' });
-    }
-});
-
-
-// ============================================
-// Export Anomalies
-// ============================================
-
-/**
- * @swagger
- * /anomalies/export:
- *   get:
- *     summary: Export anomalies as CSV
- */
-router.get('/anomalies/export', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) {
-            return res.status(401).json({ error: 'Unauthorized' });
-        }
-
-        const anomalies = await prisma.anomaly.findMany({
-            where: { userId },
-            orderBy: { detectedAt: 'desc' },
-            include: { transaction: true },
-            take: 10000 // Limit export to 10k records
-        });
-
-        // Generate CSV
-        const headers = ['ID', 'User', 'Score', 'Severity', 'Type', 'Timestamp', 'Amount', 'Merchant'];
-        const rows = anomalies.map(a => [
-            a.transaction?.txId || a.id,
-            a.userId,
-            a.score.toFixed(2),
-            a.severity,
-            a.ruleViolations.join(';'),
-            a.detectedAt.toISOString(),
-            a.transaction?.amount.toString() || '',
-            a.transaction?.merchant || ''
+        const [updated] = await prisma.$transaction([
+            prisma.transaction.update({
+                where: { id: tx.id },
+                data: {
+                    decision: next,
+                    decisionSource: 'CUSTOMER',
+                    decisionReasons: [...reasonsOf(tx), reason] as unknown as Prisma.InputJsonValue,
+                    decidedAt: now,
+                },
+                select: DECISION_SELECT,
+            }),
+            prisma.customerAlert.updateMany({
+                where: { transactionId: tx.id },
+                data: { reply, repliedAt: now, recordedById: req.user!.userId },
+            }),
+            prisma.auditLog.create({
+                data: {
+                    userId: req.user!.userId,
+                    action: 'CUSTOMER_REPLY_RECORDED',
+                    details: { transactionId: tx.id, txId: tx.txId, reply, from: tx.decision, to: next },
+                },
+            }),
         ]);
 
-        const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-
-        res.setHeader('Content-Type', 'text/csv');
-        res.setHeader('Content-Disposition', 'attachment; filename=anomalies.csv');
-        res.send(csv);
+        await announceDecision(updated as DecisionTx, 'CUSTOMER');
+        res.json({ txId: tx.txId, decision: next, reply });
     } catch (error) {
-        console.error('Error exporting anomalies:', error);
-        res.status(500).json({ error: 'Failed to export anomalies' });
+        console.error('Error recording customer reply:', error);
+        res.status(500).json({ error: 'Failed to record the reply' });
     }
 });
 
-// ============================================
-// Global Search
-// ============================================
+/**
+ * @swagger
+ * /transactions/{id}/investigate:
+ *   post:
+ *     summary: Ask the investigation agent to (re)investigate a payment
+ *     description: The agent runs asynchronously; its result arrives on the transaction (SSE "transaction.investigated").
+ *     tags: [Transactions]
+ */
+router.post('/transactions/:id/investigate', async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const found = await prisma.transaction.findFirst({ where: { OR: [{ id }, { txId: id }] }, select: { id: true } });
+        if (!found) return res.status(404).json({ error: 'Transaction not found' });
+        const tx = (await loadDecisionTx({ id: found.id }))!;
+        if (!tx.decision) return res.status(409).json({ error: 'The payment has not been scored yet' });
+
+        await requestInvestigation(tx, 'MANUAL');
+        await prisma.auditLog.create({
+            data: { userId: req.user!.userId, action: 'INVESTIGATION_REQUESTED', details: { transactionId: tx.id, txId: tx.txId } },
+        });
+        res.status(202).json({ txId: tx.txId, status: 'queued' });
+    } catch (error) {
+        console.error('Error requesting investigation:', error);
+        res.status(500).json({ error: 'Failed to request an investigation' });
+    }
+});
+
+// ----------------------------------------------------------------------------
+// Customers
+// ----------------------------------------------------------------------------
 
 /**
  * @swagger
- * /search:
+ * /customers:
  *   get:
- *     summary: Global search across users, transactions, anomalies
+ *     summary: Bank customers with activity statistics
+ *     tags: [Customers]
  *     parameters:
- *       - in: query
- *         name: q
+ *       - { in: query, name: page, schema: { type: integer } }
+ *       - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+ *       - { in: query, name: search, schema: { type: string } }
+ *       - { in: query, name: sort, schema: { type: string, enum: [id, transactions, flagged, volume, recent] } }
  */
-router.get('/search', async (req: Request, res: Response) => {
+router.get('/customers', async (req: Request, res: Response) => {
     try {
-        const query = (req.query.q as string) || '';
+        const page = intParam(req.query.page, 1, 100_000);
+        const limit = intParam(req.query.limit, 25, 100);
+        const search = String(req.query.search ?? '').trim().toLowerCase();
+        const sort = String(req.query.sort ?? 'flagged');
 
-        if (query.length < 2) {
-            return res.json({ users: [], transactions: [], anomalies: [] });
-        }
-
-        const [users, transactions, anomalies] = await Promise.all([
-            prisma.user.findMany({
-                where: {
-                    OR: [
-                        { email: { contains: query, mode: 'insensitive' } },
-                        { name: { contains: query, mode: 'insensitive' } }
-                    ]
-                },
-                take: 5,
-                select: { id: true, name: true, email: true }
+        const [customers, stats, frauds] = await Promise.all([
+            prisma.customer.findMany({ orderBy: { id: 'asc' } }),
+            prisma.transaction.groupBy({
+                by: ['customerId'],
+                _count: { _all: true, flaggedAt: true },
+                _sum: { amount: true },
+                _max: { timestamp: true },
             }),
-            prisma.transaction.findMany({
-                where: {
-                    OR: [
-                        { txId: { contains: query, mode: 'insensitive' } },
-                        { merchant: { contains: query, mode: 'insensitive' } }
-                    ]
-                },
-                take: 5,
-                select: { id: true, txId: true, amount: true, merchant: true }
+            prisma.transaction.groupBy({
+                by: ['customerId'],
+                where: { analystLabel: 'FRAUD' },
+                _count: { _all: true },
             }),
-            prisma.anomaly.findMany({
-                where: {
-                    OR: [
-                        { userId: { contains: query, mode: 'insensitive' } },
-                        { explanation: { contains: query, mode: 'insensitive' } }
-                    ]
-                },
-                take: 5,
-                select: { id: true, severity: true, ruleViolations: true }
-            })
         ]);
 
-        res.json({
-            users: users.map(u => ({ id: u.id, name: u.name || u.email })),
-            transactions: transactions.map(t => ({ id: t.txId, amount: Number(t.amount) })),
-            anomalies: anomalies.map(a => ({ id: a.id, type: a.ruleViolations[0] || 'Unknown' }))
-        });
-    } catch (error) {
-        console.error('Error in search:', error);
-        res.status(500).json({ error: 'Search failed' });
-    }
-});
+        const statMap = new Map(stats.map(s => [s.customerId, s]));
+        const fraudMap = new Map(frauds.map(f => [f.customerId, f._count._all]));
 
-// ============================================
-// Agentic Investigation Core (SentinelPay)
-// ============================================
-
-/**
- * @swagger
- * /analytics/investigations:
- *   get:
- *     summary: List Agentic Investigation Cases
- *     tags: [Investigations]
- */
-router.get('/analytics/investigations', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        const status = req.query.status as string;
-        const priority = req.query.priority as string;
-        const page = parseInt(req.query.page as string) || 1;
-        const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-
-        // Check if user is admin or if viewing workspace cases
-        const user = await prisma.user.findUnique({ where: { id: userId } });
-        const isAdmin = user?.role === 'ADMIN' || userId === 'user_admin_sentinel' || userId === 'user_admin_001' || userId === 'bypass';
-
-        const where: any = isAdmin 
-            ? {} 
-            : { OR: [{ userId }, { userId: 'user_demo_001' }, { userId: 'user_demo_sentinel' }] };
-
-        if (status && status !== 'ALL') {
-            where.status = status;
-        }
-        if (priority && priority !== 'ALL') {
-            where.priority = priority;
-        }
-
-        const [total, cases] = await Promise.all([
-            prisma.investigationCase.count({ where }),
-            prisma.investigationCase.findMany({
-                where,
-                skip: (page - 1) * limit,
-                take: limit,
-                orderBy: { createdAt: 'desc' },
-                include: {
-                    transaction: true,
-                    anomaly: true,
-                    investigation: true
-                }
-            })
-        ]);
-
-        res.json({
-            data: cases,
-            pagination: {
-                total,
-                page,
-                pages: Math.ceil(total / limit)
-            }
-        });
-    } catch (error) {
-        console.error('Error fetching investigations:', error);
-        res.status(500).json({ error: 'Failed to fetch investigation cases' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/investigations/{id}:
- *   get:
- *     summary: Get full Agentic Investigation Case with SHAP and RAG evidence
- *     tags: [Investigations]
- */
-router.get('/analytics/investigations/:id', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        const { id } = req.params;
-
-        const investigationCase = await prisma.investigationCase.findFirst({
-            where: {
-                OR: [{ id }, { caseNumber: id }],
-                userId
-            },
-            include: {
-                transaction: true,
-                anomaly: true,
-                investigation: true,
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        phone: true,
-                        behaviorProfile: true
-                    }
-                }
-            }
+        let rows = customers.map(c => {
+            const s = statMap.get(c.id);
+            return {
+                id: c.id,
+                name: c.name,
+                homeX: c.homeX,
+                homeY: c.homeY,
+                avgAmount: c.avgAmount,
+                knownDevices: c.knownDevices.length,
+                transactions: s?._count._all ?? 0,
+                flagged: s?._count.flaggedAt ?? 0,
+                confirmedFraud: fraudMap.get(c.id) ?? 0,
+                volume: Math.round((s?._sum.amount ?? 0) * 100) / 100,
+                lastTransactionAt: s?._max.timestamp ?? null,
+            };
         });
 
-        if (!investigationCase) {
-            return res.status(404).json({ error: 'Investigation case not found' });
-        }
+        if (search) rows = rows.filter(r => r.id.toLowerCase().includes(search) || r.name.toLowerCase().includes(search));
 
-        res.json(investigationCase);
-    } catch (error) {
-        console.error('Error fetching investigation detail:', error);
-        res.status(500).json({ error: 'Failed to fetch investigation detail' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/investigations/{id}/decision:
- *   post:
- *     summary: Submit Governance / Analyst Decision on Investigation Case
- *     tags: [Investigations]
- */
-router.post('/analytics/investigations/:id/decision', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const userId = req.auth?.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        const { id } = req.params;
-        const { action, notes, decisionBy } = req.body;
-
-        const validActions = ['APPROVE', 'FLAG', 'VERIFY', 'BLOCK'];
-        if (!validActions.includes(action)) {
-            return res.status(400).json({ error: 'Invalid decision action. Must be APPROVE, FLAG, VERIFY, or BLOCK' });
-        }
-
-        const existingCase = await prisma.investigationCase.findFirst({
-            where: {
-                OR: [{ id }, { caseNumber: id }],
-                userId
-            }
-        });
-
-        if (!existingCase) {
-            return res.status(404).json({ error: 'Investigation case not found' });
-        }
-
-        const statusMap: Record<string, any> = {
-            APPROVE: 'APPROVED',
-            FLAG: 'FLAGGED',
-            VERIFY: 'VERIFIED',
-            BLOCK: 'BLOCKED'
+        const sorters: Record<string, (a: any, b: any) => number> = {
+            id: (a, b) => a.id.localeCompare(b.id),
+            transactions: (a, b) => b.transactions - a.transactions,
+            flagged: (a, b) => b.flagged - a.flagged || b.transactions - a.transactions,
+            volume: (a, b) => b.volume - a.volume,
+            recent: (a, b) => (b.lastTransactionAt?.getTime() ?? 0) - (a.lastTransactionAt?.getTime() ?? 0),
         };
+        rows.sort(sorters[sort] ?? sorters.flagged);
 
-        const updated = await prisma.investigationCase.update({
-            where: { id: existingCase.id },
-            data: {
-                status: statusMap[action],
-                decisionNotes: notes || existingCase.decisionNotes,
-                decisionBy: decisionBy || 'Analyst',
-                decisionAt: new Date()
+        res.json({
+            data: rows.slice((page - 1) * limit, page * limit),
+            total: rows.length,
+            page,
+            pages: Math.max(1, Math.ceil(rows.length / limit)),
+        });
+    } catch (error) {
+        console.error('Error listing customers:', error);
+        res.status(500).json({ error: 'Failed to list customers' });
+    }
+});
+
+/**
+ * @swagger
+ * /customers/{id}:
+ *   get:
+ *     summary: Customer profile, usual merchants, devices and recent transactions
+ *     tags: [Customers]
+ */
+router.get('/customers/:id', async (req: Request, res: Response) => {
+    try {
+        const customer = await prisma.customer.findUnique({ where: { id: req.params.id } });
+        if (!customer) return res.status(404).json({ error: 'Customer not found' });
+
+        const [usualMerchants, recent, agg, devicesUsed] = await Promise.all([
+            prisma.merchant.findMany({ where: { id: { in: customer.usualMerchants } } }),
+            prisma.transaction.findMany({
+                where: { customerId: customer.id },
+                orderBy: { timestamp: 'desc' },
+                take: 25,
+                include: { merchant: { select: { name: true } } },
+            }),
+            prisma.transaction.aggregate({
+                where: { customerId: customer.id },
+                _count: { _all: true, flaggedAt: true, analystLabel: true },
+                _sum: { amount: true },
+            }),
+            prisma.transaction.groupBy({
+                by: ['deviceId'],
+                where: { customerId: customer.id },
+                _count: { _all: true },
+            }),
+        ]);
+
+        res.json({
+            ...customer,
+            usualMerchants: customer.usualMerchants
+                .map(id => usualMerchants.find(m => m.id === id))
+                .filter(Boolean),
+            stats: {
+                transactions: agg._count._all,
+                flagged: agg._count.flaggedAt,
+                labeled: agg._count.analystLabel,
+                volume: Math.round((agg._sum.amount ?? 0) * 100) / 100,
             },
-            include: {
-                transaction: true,
-                anomaly: true,
-                investigation: true
-            }
+            devicesUsed: devicesUsed.map(d => ({
+                deviceId: d.deviceId,
+                transactions: d._count._all,
+                known: customer.knownDevices.includes(d.deviceId),
+            })),
+            recentTransactions: recent.map(r => present(r, false)),
+        });
+    } catch (error) {
+        console.error('Error fetching customer:', error);
+        res.status(500).json({ error: 'Failed to fetch customer' });
+    }
+});
+
+// ----------------------------------------------------------------------------
+// Dashboard statistics
+// ----------------------------------------------------------------------------
+
+/**
+ * @swagger
+ * /stats/overview:
+ *   get:
+ *     summary: KPI totals for the dashboard
+ *     tags: [Stats]
+ *     parameters:
+ *       - { in: query, name: range, schema: { type: string, enum: [1h, 24h, 7d, 30d, all] } }
+ */
+router.get('/stats/overview', async (req: Request, res: Response) => {
+    try {
+        const since = rangeStart(req.query.range);
+        const where: Prisma.TransactionWhereInput = since ? { timestamp: { gte: since } } : {};
+
+        const [agg, bySeverity, byLabel, byDecision, customers] = await Promise.all([
+            prisma.transaction.aggregate({
+                where,
+                _count: { _all: true, flaggedAt: true },
+                _sum: { amount: true },
+                _avg: { amount: true },
+            }),
+            prisma.transaction.groupBy({ by: ['anomalySeverity'], where: { ...where, anomalySeverity: { not: null } }, _count: { _all: true } }),
+            prisma.transaction.groupBy({ by: ['analystLabel'], where: { ...where, analystLabel: { not: null } }, _count: { _all: true } }),
+            prisma.transaction.groupBy({ by: ['decision'], where: { ...where, decision: { not: null } }, _count: { _all: true } }),
+            prisma.transaction.groupBy({ by: ['customerId'], where }),
+        ]);
+
+        const total = agg._count._all;
+        const flagged = agg._count.flaggedAt;
+        const severity = Object.fromEntries(SEVERITIES.map(s => [s, 0]));
+        bySeverity.forEach(s => { if (s.anomalySeverity) severity[s.anomalySeverity] = s._count._all; });
+        const labels = { FRAUD: 0, GENUINE: 0 };
+        byLabel.forEach(l => { if (l.analystLabel) labels[l.analystLabel] = l._count._all; });
+        const decisions = Object.fromEntries(DECISIONS.map(d => [d, 0]));
+        byDecision.forEach(d => { if (d.decision) decisions[d.decision] = d._count._all; });
+
+        res.json({
+            range: String(req.query.range ?? '24h'),
+            transactions: total,
+            volume: Math.round((agg._sum.amount ?? 0) * 100) / 100,
+            avgAmount: Math.round((agg._avg.amount ?? 0) * 100) / 100,
+            flagged,
+            flagRate: total ? Math.round((flagged / total) * 10000) / 100 : 0,
+            severity,
+            decisions,
+            labels,
+            activeCustomers: customers.length,
+        });
+    } catch (error) {
+        console.error('Error computing overview:', error);
+        res.status(500).json({ error: 'Failed to compute overview' });
+    }
+});
+
+/**
+ * @swagger
+ * /stats/timeseries:
+ *   get:
+ *     summary: Transactions, flagged and volume per time bucket
+ *     tags: [Stats]
+ *     parameters:
+ *       - { in: query, name: range, schema: { type: string, enum: [1h, 24h, 7d, 30d] } }
+ */
+router.get('/stats/timeseries', async (req: Request, res: Response) => {
+    try {
+        const range = ['1h', '24h', '7d', '30d'].includes(String(req.query.range)) ? String(req.query.range) : '24h';
+        const unit = range === '1h' ? 'minute' : range === '24h' ? 'hour' : 'day'; // whitelisted, safe to inline
+        const since = rangeStart(range)!;
+
+        const rows = await prisma.$queryRawUnsafe<{ bucket: Date; transactions: number; flagged: number; volume: number }[]>(
+            `
+            WITH buckets AS (
+                SELECT generate_series(
+                    date_trunc('${unit}', $1::timestamp),
+                    date_trunc('${unit}', (NOW() AT TIME ZONE 'UTC')),
+                    '1 ${unit}'::interval
+                ) AS bucket
+            )
+            SELECT b.bucket,
+                   COUNT(t.id)::int                    AS transactions,
+                   COUNT(t."flaggedAt")::int           AS flagged,
+                   COALESCE(SUM(t.amount), 0)::float   AS volume
+            FROM buckets b
+            LEFT JOIN transactions t
+                   ON date_trunc('${unit}', t."timestamp") = b.bucket
+            GROUP BY b.bucket
+            ORDER BY b.bucket
+            `,
+            since.toISOString(),
+        );
+
+        res.json({
+            range,
+            unit,
+            points: rows.map(r => ({
+                time: new Date(`${r.bucket.toISOString().slice(0, 19)}Z`).toISOString(),
+                transactions: r.transactions,
+                flagged: r.flagged,
+                volume: Math.round(r.volume * 100) / 100,
+            })),
+        });
+    } catch (error) {
+        console.error('Error computing timeseries:', error);
+        res.status(500).json({ error: 'Failed to compute timeseries' });
+    }
+});
+
+/**
+ * @swagger
+ * /stats/breakdown:
+ *   get:
+ *     summary: Transactions and flagged counts by channel and by merchant category
+ *     tags: [Stats]
+ */
+router.get('/stats/breakdown', async (req: Request, res: Response) => {
+    try {
+        const since = rangeStart(req.query.range);
+        const where: Prisma.TransactionWhereInput = since ? { timestamp: { gte: since } } : {};
+
+        const [byChannel, byCategory] = await Promise.all([
+            prisma.transaction.groupBy({ by: ['channel'], where, _count: { _all: true, flaggedAt: true }, _sum: { amount: true } }),
+            prisma.transaction.groupBy({ by: ['category'], where, _count: { _all: true, flaggedAt: true }, _sum: { amount: true } }),
+        ]);
+
+        const shape = (key: string, r: any) => ({
+            name: r[key],
+            transactions: r._count._all,
+            flagged: r._count.flaggedAt,
+            volume: Math.round((r._sum.amount ?? 0) * 100) / 100,
         });
 
         res.json({
-            message: `Investigation case marked as ${statusMap[action]}`,
-            case: updated
+            byChannel: byChannel.map(r => shape('channel', r)).sort((a, b) => b.transactions - a.transactions),
+            byCategory: byCategory.map(r => shape('category', r)).sort((a, b) => b.transactions - a.transactions),
         });
     } catch (error) {
-        console.error('Error recording decision:', error);
-        res.status(500).json({ error: 'Failed to record decision' });
+        console.error('Error computing breakdown:', error);
+        res.status(500).json({ error: 'Failed to compute breakdown' });
     }
 });
 
-// ============================================
-// Fraud Knowledge Base (RAG Corpus)
-// ============================================
+// ----------------------------------------------------------------------------
+// Evaluation (admin): detection quality against simulator ground truth
+// ----------------------------------------------------------------------------
+
+/** Confusion matrix and metrics of one model's flag against simulator ground truth. */
+async function evaluateFlag(base: Prisma.TransactionWhereInput, flagged: Prisma.TransactionWhereInput) {
+    const notFlagged: Prisma.TransactionWhereInput = { NOT: flagged };
+    const [tp, fp, fn, tn] = await Promise.all([
+        prisma.transaction.count({ where: { AND: [base, flagged, { simIsFraud: true }] } }),
+        prisma.transaction.count({ where: { AND: [base, flagged, { simIsFraud: false }] } }),
+        prisma.transaction.count({ where: { AND: [base, notFlagged, { simIsFraud: true }] } }),
+        prisma.transaction.count({ where: { AND: [base, notFlagged, { simIsFraud: false }] } }),
+    ]);
+    const precision = ratio(tp, tp + fp);
+    const recall = ratio(tp, tp + fn);
+    const f1 = precision !== null && recall !== null && precision + recall > 0
+        ? Math.round(((2 * precision * recall) / (precision + recall)) * 10000) / 10000
+        : null;
+    return {
+        confusionMatrix: { tp, fp, fn, tn },
+        metrics: {
+            precision,
+            recall,
+            f1,
+            falsePositiveRate: ratio(fp, fp + tn),
+            accuracy: ratio(tp + tn, tp + fp + fn + tn),
+        },
+    };
+}
+
+function ratio(a: number, b: number) {
+    return b ? Math.round((a / b) * 10000) / 10000 : null;
+}
 
 /**
  * @swagger
- * /analytics/knowledge:
+ * /evaluation:
  *   get:
- *     summary: List RAG Knowledge Base Documents & Policies
- *     tags: [RAG Knowledge Base]
+ *     summary: Model and routing flags vs simulator ground truth (admin) - confusion matrices, metrics, per-scenario flag rates
+ *     description: Only transactions that were scored by both models and routed are counted. Isolation Forest flags MEDIUM / HIGH anomalies; XGBoost flags MEDIUM / HIGH risk; risk routing flags what it held (FLAGGED or BLOCKED), which adds the deterministic rules.
+ *     tags: [Evaluation]
  */
-router.get('/analytics/knowledge', async (req: Request, res: Response) => {
+router.get('/evaluation', requireAdmin, async (req: Request, res: Response) => {
     try {
-        const category = req.query.category as string;
-        const search = req.query.search as string;
+        const since = rangeStart(req.query.range ?? 'all');
+        // Only transactions the ML service has scored with both models and that were routed
+        const base: Prisma.TransactionWhereInput = {
+            ...(since ? { timestamp: { gte: since } } : {}),
+            riskLevel: { not: null },
+            routing: { not: null },
+        };
+        const forestFlag: Prisma.TransactionWhereInput = { anomalySeverity: { not: null } };
+        const xgbFlag: Prisma.TransactionWhereInput = { riskLevel: { in: ['MEDIUM', 'HIGH'] } };
+        const routingFlag: Prisma.TransactionWhereInput = { routing: { in: ['FLAGGED', 'BLOCKED'] } };
 
-        const where: any = {};
-        if (category && category !== 'ALL') {
-            where.category = category;
-        }
-        if (search) {
-            where.OR = [
-                { title: { contains: search, mode: 'insensitive' } },
-                { code: { contains: search, mode: 'insensitive' } },
-                { summary: { contains: search, mode: 'insensitive' } }
-            ];
-        }
+        const [forest, xgboost, routing, byScenario, xgbByScenario, routingByScenario, labelTp, labelFp, labelFn, labelTn] = await Promise.all([
+            evaluateFlag(base, forestFlag),
+            evaluateFlag(base, xgbFlag),
+            evaluateFlag(base, routingFlag),
+            prisma.transaction.groupBy({
+                by: ['simScenario', 'simIsFraud'],
+                where: base,
+                _count: { _all: true, anomalySeverity: true },
+            }),
+            prisma.transaction.groupBy({
+                by: ['simScenario', 'simIsFraud'],
+                where: { AND: [base, xgbFlag] },
+                _count: { _all: true },
+            }),
+            prisma.transaction.groupBy({
+                by: ['simScenario', 'simIsFraud'],
+                where: { AND: [base, routingFlag] },
+                _count: { _all: true },
+            }),
+            prisma.transaction.count({ where: { ...base, simIsFraud: true, analystLabel: 'FRAUD' } }),
+            prisma.transaction.count({ where: { ...base, simIsFraud: false, analystLabel: 'FRAUD' } }),
+            prisma.transaction.count({ where: { ...base, simIsFraud: true, analystLabel: 'GENUINE' } }),
+            prisma.transaction.count({ where: { ...base, simIsFraud: false, analystLabel: 'GENUINE' } }),
+        ]);
 
-        const docs = await prisma.fraudKnowledgeDoc.findMany({
-            where,
-            orderBy: { createdAt: 'desc' }
-        });
-
-        res.json(docs);
-    } catch (error) {
-        console.error('Error fetching knowledge docs:', error);
-        res.status(500).json({ error: 'Failed to fetch knowledge base documents' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/knowledge/query:
- *   post:
- *     summary: Semantic Vector Lookup in RAG Knowledge Base
- *     tags: [RAG Knowledge Base]
- */
-router.post('/analytics/knowledge/query', async (req: Request, res: Response) => {
-    try {
-        const { query, limit = 5 } = req.body;
-        if (!query) return res.status(400).json({ error: 'Search query is required' });
-
-        const docs = await prisma.fraudKnowledgeDoc.findMany({
-            where: {
-                OR: [
-                    { title: { contains: query, mode: 'insensitive' } },
-                    { content: { contains: query, mode: 'insensitive' } },
-                    { summary: { contains: query, mode: 'insensitive' } },
-                    { tags: { hasSome: query.split(' ') } }
-                ]
-            },
-            take: limit
-        });
-
-        const scoredResults = docs.map(doc => ({
-            ...doc,
-            similarityScore: +(0.88 + Math.random() * 0.10).toFixed(3),
-            matchedTerms: ['velocity', 'smurfing', 'deviation'].filter(t => query.toLowerCase().includes(t))
-        }));
-
+        const xgbFlagged = new Map(xgbByScenario.map(s => [`${s.simScenario}|${s.simIsFraud}`, s._count._all]));
+        const routingFlagged = new Map(routingByScenario.map(s => [`${s.simScenario}|${s.simIsFraud}`, s._count._all]));
+        const cm = forest.confusionMatrix;
         res.json({
-            query,
-            totalMatches: scoredResults.length,
-            results: scoredResults
+            total: cm.tp + cm.fp + cm.fn + cm.tn,
+            models: [
+                {
+                    key: 'isolation_forest',
+                    name: 'Isolation Forest',
+                    prediction: 'the Isolation Forest rated the payment MEDIUM or HIGH',
+                    ...forest,
+                },
+                {
+                    key: 'xgboost',
+                    name: 'Isolation Forest + XGBoost',
+                    prediction: 'XGBoost rated the payment MEDIUM or HIGH risk',
+                    ...xgboost,
+                },
+                {
+                    key: 'routing',
+                    name: 'Risk routing (XGBoost + rules)',
+                    prediction: 'routing held the payment (FLAGGED or BLOCKED)',
+                    ...routing,
+                },
+            ],
+            byScenario: byScenario
+                .map(s => {
+                    const key = `${s.simScenario}|${s.simIsFraud}`;
+                    const xf = xgbFlagged.get(key) ?? 0;
+                    const rf = routingFlagged.get(key) ?? 0;
+                    return {
+                        scenario: s.simScenario,
+                        isFraud: s.simIsFraud,
+                        transactions: s._count._all,
+                        forestFlagged: s._count.anomalySeverity,
+                        forestRate: ratio(s._count.anomalySeverity, s._count._all),
+                        xgboostFlagged: xf,
+                        xgboostRate: ratio(xf, s._count._all),
+                        routingFlagged: rf,
+                        routingRate: ratio(rf, s._count._all),
+                    };
+                })
+                .sort((a, b) => a.scenario.localeCompare(b.scenario)),
+            analystLabels: { tp: labelTp, fp: labelFp, fn: labelFn, tn: labelTn },
         });
     } catch (error) {
-        console.error('Error querying knowledge base:', error);
-        res.status(500).json({ error: 'Vector search failed' });
-    }
-});
-
-// ============================================
-// Decision Governance Policies
-// ============================================
-
-/**
- * @swagger
- * /analytics/policies:
- *   get:
- *     summary: Get all Decision Governance Policies
- *     tags: [Governance]
- */
-router.get('/analytics/policies', async (req: Request, res: Response) => {
-    try {
-        const policies = await prisma.decisionPolicy.findMany({
-            orderBy: { priority: 'asc' }
-        });
-        res.json(policies);
-    } catch (error) {
-        console.error('Error fetching policies:', error);
-        res.status(500).json({ error: 'Failed to fetch governance policies' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/policies/{id}:
- *   patch:
- *     summary: Toggle or update a Decision Policy
- *     tags: [Governance]
- */
-router.patch('/analytics/policies/:id', async (req: Request, res: Response) => {
-    try {
-        const { id } = req.params;
-        const { isEnabled, priority, action, condition } = req.body;
-
-        const updated = await prisma.decisionPolicy.update({
-            where: { id },
-            data: {
-                isEnabled: isEnabled !== undefined ? isEnabled : undefined,
-                priority: priority !== undefined ? priority : undefined,
-                action: action !== undefined ? action : undefined,
-                condition: condition !== undefined ? condition : undefined
-            }
-        });
-
-        res.json(updated);
-    } catch (error) {
-        console.error('Error updating policy:', error);
-        res.status(500).json({ error: 'Failed to update governance policy' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/knowledge:
- *   post:
- *     summary: Add Document to Knowledge Base (RAG Pipeline)
- *     tags: [RAG Knowledge Base]
- */
-router.post('/analytics/knowledge', async (req: Request, res: Response) => {
-    try {
-        const { code, title, category, summary, content, tags } = req.body;
-        if (!title || !content) {
-            return res.status(400).json({ error: 'Title and content are required' });
-        }
-
-        const docCode = code && code.trim() ? code.trim().toUpperCase() : `DOC-${Date.now().toString().slice(-5)}`;
-        const processedTags = Array.isArray(tags) 
-            ? tags 
-            : (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()).filter(Boolean) : ['fraud-prevention']);
-
-        const doc = await prisma.fraudKnowledgeDoc.create({
-            data: {
-                code: docCode,
-                title,
-                category: category || 'FRAUD_PATTERN',
-                summary: summary || (content.length > 140 ? `${content.substring(0, 140)}...` : content),
-                content,
-                tags: processedTags
-            }
-        });
-
-        res.status(201).json(doc);
-    } catch (error: any) {
-        console.error('Error creating knowledge doc:', error);
-        res.status(500).json({ error: error.message || 'Failed to add knowledge document' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/policies:
- *   post:
- *     summary: Add New Decision Governance Policy Rule
- *     tags: [Governance]
- */
-router.post('/analytics/policies', async (req: Request, res: Response) => {
-    try {
-        const { name, description, priority, condition, action, isEnabled } = req.body;
-        if (!name || !action) {
-            return res.status(400).json({ error: 'Policy name and decision action are required' });
-        }
-
-        let parsedCondition: any = { rule: 'MANUAL_RULE' };
-        if (condition) {
-            if (typeof condition === 'object') {
-                parsedCondition = condition;
-            } else {
-                try {
-                    parsedCondition = JSON.parse(condition);
-                } catch {
-                    parsedCondition = { rule: String(condition) };
-                }
-            }
-        }
-
-        const policy = await prisma.decisionPolicy.create({
-            data: {
-                name,
-                description: description || '',
-                priority: parseInt(priority) || 10,
-                condition: parsedCondition,
-                action,
-                isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true
-            }
-        });
-
-        res.status(201).json(policy);
-    } catch (error: any) {
-        console.error('Error creating governance policy:', error);
-        res.status(500).json({ error: error.message || 'Failed to create decision policy' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/knowledge/{id}:
- *   delete:
- *     summary: Delete a Knowledge Base Document
- *     tags: [RAG Knowledge Base]
- */
-router.delete('/analytics/knowledge/:id', async (req: Request, res: Response) => {
-    try {
-        const { id } = req.params;
-        await prisma.fraudKnowledgeDoc.delete({
-            where: { id }
-        });
-        res.json({ message: 'Document removed successfully' });
-    } catch (error: any) {
-        console.error('Error deleting knowledge doc:', error);
-        res.status(500).json({ error: error.message || 'Failed to delete knowledge document' });
-    }
-});
-
-/**
- * @swagger
- * /analytics/policies/{id}:
- *   delete:
- *     summary: Delete a Decision Policy
- *     tags: [Governance]
- */
-router.delete('/analytics/policies/:id', async (req: Request, res: Response) => {
-    try {
-        const { id } = req.params;
-        await prisma.decisionPolicy.delete({
-            where: { id }
-        });
-        res.json({ message: 'Policy removed successfully' });
-    } catch (error: any) {
-        console.error('Error deleting policy:', error);
-        res.status(500).json({ error: error.message || 'Failed to delete policy' });
+        console.error('Error computing evaluation:', error);
+        res.status(500).json({ error: 'Failed to compute evaluation' });
     }
 });
 

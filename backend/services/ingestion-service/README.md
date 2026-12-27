@@ -1,135 +1,52 @@
-# Ingestion Service (`ingestion-service`)
+# Ingestion Service (`ingestion-service`, port 3000)
 
-## 📖 Overview
-The **Ingestion Service** is a high-throughput Node.js microservice responsible for accepting financial transactions from external clients, validating them, and publishing them to the processing pipeline.
+The bank's payment channel sends every card/UPI/web payment here. The service checks the payment, works out its fraud features, saves it and publishes it to Kafka for scoring.
 
-It supports:
-1.  **Real-time API**: `POST /transactions` for single transaction ingress.
-2.  **Batch Uploads**: CSV file upload for bulk processing.
+## Endpoints
 
-## 🏗 Architecture
-- **Language**: TypeScript (Node.js 20+)
-- **Framework**: Express.js
-- **Validation**: Zod
-- **Message Broker**: Kafka (Producer)
-- **Database**: PostgreSQL (Store raw transactions)
-- **Queue**: BullMQ (Redis) for batch file processing
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/v1/transactions` | `x-api-key: <BANK_CHANNEL_API_KEY>` | Ingest one payment. Returns `202` with the derived features. |
+| `GET` | `/v1/reference` | same key | Customers and merchants (the simulator uses this). |
+| `GET` | `/health` | none | Health check. |
+| `GET` | `/docs` | none | Swagger UI. |
 
-### Data Flow
-```
-┌─────────────┐    ┌───────────────────────────────────┐
-│ Client Apps │───►│         Ingestion Service         │
-└─────────────┘    └────────────────┬──────────────────┘
-                                    │
-                  ┌─────────────────┼──────────────────┐
-                  │                 │                  │
-           ┌──────▼──────┐   ┌──────▼──────┐    ┌──────▼──────┐
-           │    Kafka    │   │  PostgreSQL │    │ Redis Queue │
-           │(Transactions)   │ (Raw Store) │    │ (Batch Jobs)│
-           └─────────────┘   └─────────────┘    └─────────────┘
-```
+Errors: `401` wrong/missing key, `400` invalid body, `409` duplicate `txId`, `422` unknown customer or merchant.
 
-## 📁 Project Structure
-```
-ingestion-service/
-├── src/
-│   ├── app.ts            # Express app setup
-│   ├── config.ts         # Environment config
-│   ├── api/
-│   │   ├── routes.ts     # API routes
-│   │   ├── controllers.ts# Request handlers
-│   │   └── validators.ts # Zod schemas
-│   ├── kafka/
-│   │   └── producer.ts   # Kafka producer wrapper
-│   └── services/
-│       ├── transaction.service.ts # Core logic
-│       └── batch.service.ts       # File processing
-├── .env.example          # Environment template
-├── Dockerfile
-├── package.json
-└── README.md
-```
+### Request body
 
----
-
-## 🚀 Quick Start
-
-### 1. Setup Environment
-```bash
-cd backend/services/ingestion-service
-cp .env.example .env
-npm install
-```
-
-### 2. Configure Environment
-**CRITICAL**: You must set up the `.env` file.
-```bash
-cp .env.example .env
-```
-Ensure `KAFKA_BOOTSTRAP_SERVERS`, `REDIS_URL`, and `DATABASE_URL` are set.
-**Missing these will cause "Connection Refused" errors.**
-
-### 3. Run with Docker (Recommended)
-This service is part of the master compose.
-```bash
-cd ../..
-docker compose up -d ingestion-service
-```
-*(This automatically handles Kafka/Redis networking)*
-
-## 🩺 Monitoring & Troubleshooting
-
-### Health Check
-```bash
-curl http://localhost:3000/health
-# Returns: { "status": "ok", "timestamp": "..." }
-```
-
-### Common Errors
-1.  **Error**: `KafkaJSConnectionError: Connection refused`
-    *   **Fix**: Ensure Redpanda is running (`docker compose up -d redpanda`) and `KAFKA_BOOTSTRAP_SERVERS` is correct.
-2.  **Error**: `Error: P3000 ...` (Postgres)
-    *   **Fix**: Check `DATABASE_URL`. Inside Docker, host is `postgres`. Local is `localhost`.
-```bash
-# Development mode
-npm run dev
-
-# Production build
-npm run build
-npm start
-```
-
----
-
-## 🔌 API Reference
-
-### Transactions
-**POST** `/v1/transactions`
 ```json
 {
-  "txId": "tx_123",
-  "amount": 150.00,
+  "txId": "TX-…",
+  "customerId": "C0042",
+  "merchantId": 30,
+  "amount": 54.2,
   "currency": "USD",
-  "userId": "user_abc",
-  "merchant": "Amazon",
-  "timestamp": "2023-10-27T10:00:00Z"
+  "channel": "POS",
+  "deviceId": "D01234",
+  "timestamp": "2026-12-19T10:15:00Z",
+  "sim": { "scenario": "NORMAL", "isFraud": false }
 }
 ```
 
-### Batch Upload
-**POST** `/v1/transactions/batch`
-- `multipart/form-data`
-- File: `transactions.csv`
+`timestamp` is optional (defaults to now). `sim` is the simulator's ground truth: it is stored for the admin evaluation page and is never used for detection.
 
----
+## What it derives
 
-## 🔧 Environment Variables
+- **From the dataset's schema:** hour and day of week (in `BANK_TIMEZONE`), weekend, distance customer → merchant (`geoDistance`), `isLocal` (< 30), visit count to this merchant, MCC / category / high-risk MCC.
+- **From CLAUDE.md §6:** transactions in the last hour, amount in the last 24 h, amount ÷ customer average, new device, night flag (00–06), minutes and distance since the previous transaction.
 
-See `.env.example` for full list.
+Velocity, visits and devices come from the Redis **Context Engine** (`ctx:{customerId}:tx` sorted set, `ctx:{customerId}:dev` hash; entries older than 25 h are trimmed). Customer baselines (home location, known devices, average amount) come from the `customers` table, built from genuine dataset rows.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `KAFKA_BOOTSTRAP_SERVERS` | Kafka broker | localhost:9092 |
-| `DATABASE_URL` | Postgres connection | postgres://... |
-| `UPLOAD_DIR` | Temp storage for uploads | ./uploads |
+## Pipeline
 
+```
+simulator ──x-api-key──► ingestion ──► Postgres (transactions)
+                             │
+                             └──► Kafka "transactions" ──► ML service (Isolation Forest)
+                                                     └──► analytics service (live console)
+```
+
+## Run
+
+Settings come from the single `backend/.env`. From the repo root: `npm run dev:ingestion`. Tests: `npm test` in this folder.

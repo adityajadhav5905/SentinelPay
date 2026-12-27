@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+# ChromaDB index (rebuilt from knowledge/ and the database on start-up)
+data/

@@ -1,32 +1,32 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import * as path from 'path';
 import { z } from 'zod';
 import swaggerUi from 'swagger-ui-express';
 import swaggerJsdoc from 'swagger-jsdoc';
-import router from './api/routes';
 
+// 1. Load the shared backend/.env
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+process.env.SERVICE_NAME = process.env.SERVICE_NAME || 'analytics-service';
 
-// 1. Load Environment Variables
-dotenv.config();
-
-// 2. Validate Environment Variables
+// 2. Validate environment
 const envSchema = z.object({
     PORT: z.string().default('3003'),
     SERVICE_NAME: z.string().default('analytics-service'),
-    DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-    REDIS_URL: z.string().min(1, "REDIS_URL is required"),
-    KAFKA_BOOTSTRAP_SERVERS: z.string().min(1, "KAFKA_BOOTSTRAP_SERVERS is required"),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    KAFKA_BOOTSTRAP_SERVERS: z.string().min(1, 'KAFKA_BOOTSTRAP_SERVERS is required'),
 });
-
-try {
-    envSchema.parse(process.env);
-} catch (error) {
-    if (error instanceof z.ZodError) {
-        console.error('Invalid Environment Variables:', error.errors.map(e => `${e.path}: ${e.message}`).join(', '));
-        process.exit(1);
-    }
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+    console.error('Invalid Environment Variables:', parsed.error.errors.map(e => `${e.path}: ${e.message}`).join(', '));
+    process.exit(1);
 }
+
+// Imported after dotenv so they see the environment
+import router from './api/routes';
+import { requireAuth } from './middleware/auth.middleware';
+import { startKafkaConsumer } from './kafka/consumer';
 
 const app = express();
 const PORT = process.env.PORT || 3003;
@@ -35,58 +35,39 @@ app.use(cors());
 app.use(express.json());
 
 // Swagger
-const swaggerOptions = {
+const swaggerSpec = swaggerJsdoc({
     definition: {
         openapi: '3.0.0',
-        info: { title: 'Analytics Service API', version: '1.0.0' },
+        info: { title: 'SentinelPay Analysis API', version: '2.0.0' },
         components: {
             securitySchemes: {
                 bearerAuth: {
                     type: 'http',
                     scheme: 'bearer',
                     bearerFormat: 'JWT',
-                    description: 'Enter JWT token from auth-service /auth/login'
-                }
-            }
+                    description: 'Login token from admin-service /auth/login',
+                },
+            },
         },
-        security: [{ bearerAuth: [] }]
+        security: [{ bearerAuth: [] }],
     },
-    apis: ['./src/**/*.ts', './src/**/*.js', './dist/**/*.js'],
-};
-const swaggerSpec = swaggerJsdoc(swaggerOptions);
-app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-app.get('/docs-json', (req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.send(swaggerSpec);
+    apis: ['./src/**/*.ts', './dist/**/*.js'],
 });
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get('/docs-json', (_req, res) => res.json(swaggerSpec));
 
-// Health Check
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: process.env.SERVICE_NAME });
 });
 
-import { requireAuth } from './middleware/auth.middleware';
-
-// API Routes
+// Everything below needs a staff login
 app.use(requireAuth);
 app.use('/', router);
 
-import { startKafkaConsumer } from './kafka/consumer';
-
-// Start Server (Conditional)
 if (require.main === module) {
     (async () => {
-        try {
-            // Start Kafka Consumer
-            await startKafkaConsumer();
-
-            app.listen(PORT, () => {
-                console.log(`✅ ${process.env.SERVICE_NAME} running on port ${PORT}`);
-            });
-        } catch (error) {
-            console.error('❌ Failed to start server:', error);
-            process.exit(1);
-        }
+        await startKafkaConsumer(); // retries by itself if Kafka is not ready
+        app.listen(PORT, () => console.log(`✅ ${process.env.SERVICE_NAME} running on port ${PORT}`));
     })();
 }
 

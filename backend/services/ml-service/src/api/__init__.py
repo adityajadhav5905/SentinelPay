@@ -1,1 +1,1 @@
-"""Anomalyze ML Service API package."""
+"""SentinelPay ML Service API package."""

@@ -5,34 +5,13 @@ export const getSystemStats = async (req: Request, res: Response) => {
     try {
         // 1. User Stats
         const totalUsers = await prisma.user.count();
-        const activeUsers = await prisma.user.count({
-            where: {
-                transactions: { some: { timestamp: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } } // Active in last 30 days
-            }
-        });
+        const activeUsers = await prisma.user.count({ where: { accountStatus: 'ACTIVE' } });
 
-        // 2. Subscription Stats (MRR Approximation)
-        const subscriptions = await prisma.subscription.findMany({
-            where: { status: 'ACTIVE' }
-        });
-
-        let mrr = 0;
-        const planPrices: Record<string, number> = {
-            'FREE': 0,
-            'BASIC': 29,
-            'PRO': 99,
-            'ENTERPRISE': 299 // Placeholder avg
-        };
-
-        subscriptions.forEach((sub: { plan: string }) => {
-            mrr += planPrices[sub.plan] || 0;
-        });
-
-        // 3. Transaction Stats
+        // 2. Transaction Stats
         const totalTransactions = await prisma.transaction.count();
-        const anomalyCount = await prisma.anomaly.count();
+        const flaggedCount = await prisma.transaction.count({ where: { flaggedAt: { not: null } } }); // held by risk routing
 
-        // 4. Infrastructure Health
+        // 3. Infrastructure Health
         let dbHealth = 'DOWN';
         try {
             await prisma.$queryRaw`SELECT 1`;
@@ -88,14 +67,10 @@ export const getSystemStats = async (req: Request, res: Response) => {
                     where: { createdAt: { gte: new Date(new Date().setDate(1)) } }
                 })
             },
-            revenue: {
-                mrr: mrr,
-                currency: 'INR'
-            },
             activity: {
                 transactions: totalTransactions,
-                anomalies: anomalyCount,
-                anomalyRate: totalTransactions > 0 ? ((anomalyCount / totalTransactions) * 100).toFixed(2) + '%' : '0%'
+                flagged: flaggedCount,
+                flagRate: totalTransactions > 0 ? ((flaggedCount / totalTransactions) * 100).toFixed(2) + '%' : '0%'
             },
             system: {
                 health: systemHealth,
@@ -135,10 +110,11 @@ export const getChartData = async (req: Request, res: Response) => {
                 }
             });
 
-            // Anomaly count for that day
-            const anomalyCount = await prisma.anomaly.count({
+            // Held by risk routing (FLAGGED or BLOCKED) that day
+            const flaggedCount = await prisma.transaction.count({
                 where: {
-                    detectedAt: { gte: startOfDay, lte: endOfDay }
+                    timestamp: { gte: startOfDay, lte: endOfDay },
+                    flaggedAt: { not: null }
                 }
             });
 
@@ -152,7 +128,7 @@ export const getChartData = async (req: Request, res: Response) => {
             trafficData.push({
                 name: dayName,
                 transactions: txCount,
-                anomalies: anomalyCount
+                flagged: flaggedCount
             });
 
             userAcquisition.push({

@@ -86,14 +86,6 @@ async function main() {
                 id: TEST_USER_ID,
                 email: TEST_USER_EMAIL,
                 name: 'E2E Test User',
-                subscription: {
-                    create: {
-                        plan: 'PRO',
-                        status: 'ACTIVE',
-                        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-                        features: { sms: true, voice: true },
-                    },
-                },
                 notificationSettings: {
                     create: {
                         emailEnabled: true,
@@ -103,13 +95,11 @@ async function main() {
                 },
             },
             include: {
-                subscription: true,
                 notificationSettings: true,
             },
         });
         console.log(`   ✅ Created user: ${user.id}`);
         console.log(`   📧 Email: ${user.email}`);
-        console.log(`   💳 Plan: ${user.subscription?.plan}`);
     } catch (err: any) {
         console.error('   ❌ Failed to create user:', err.message);
         process.exit(1);

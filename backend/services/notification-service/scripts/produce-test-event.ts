@@ -1,8 +1,9 @@
 
 import { Kafka } from 'kafkajs';
 import dotenv from 'dotenv';
+import * as path from 'path';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
 
 const KAFKA_BROKERS = process.env.KAFKA_BOOTSTRAP_SERVERS?.split(',') || ['localhost:9092'];
 const KAFKA_TOPIC = process.env.KAFKA_ANOMALIES_TOPIC || 'anomalies';

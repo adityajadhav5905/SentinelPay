@@ -99,7 +99,8 @@ async function main(): Promise<void> {
 
 // Load env vars
 import dotenv from 'dotenv';
-dotenv.config();
+import * as path from 'path';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
 
 main().catch((error) => {
     console.error('❌ Validation failed:', error);

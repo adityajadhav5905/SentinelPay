@@ -18,19 +18,25 @@ declare global {
 }
 
 export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(' ')[1];
+    // 1. Get Token from Header or Cookie
+    let token = req.headers.authorization?.split(' ')[1];
+
+    if (!token && req.cookies && req.cookies.token) {
+        token = req.cookies.token;
+    }
 
     if (!token) {
         return res.status(401).json({ error: 'Unauthorized - No Token Provided' });
     }
 
     try {
+        // 2. Verify Token
         const decoded = jwt.verify(
             token,
             process.env.JWT_SECRET || 'devforce-secret-key'
         ) as { userId: string; email: string; role: string };
 
+        // 3. Attach User to Request
         req.user = decoded;
         req.auth = { userId: decoded.userId };
         next();

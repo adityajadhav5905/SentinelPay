@@ -7,11 +7,6 @@ export const authApi = {
         return data;
     },
 
-    // Register: POST /auth/register
-    register: async (email, password, name, phone) => {
-        const { data } = await authClient.post('/auth/register', { email, password, name, phone });
-        return data;
-    },
 
     // Get Profile: GET /auth/me
     getProfile: async () => {
@@ -19,11 +14,6 @@ export const authApi = {
         return data;
     },
 
-    // Verify Registration: POST /auth/verify-registration
-    verifyRegistration: async (email, otp) => {
-        const { data } = await authClient.post('/auth/verify-registration', { email, otp });
-        return data;
-    },
 
     // Forgot Password: POST /auth/forgot-password
     forgotPassword: async (email) => {

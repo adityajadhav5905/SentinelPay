@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-// Extend Express Request
 declare global {
     namespace Express {
         interface Request {
@@ -10,44 +9,39 @@ declare global {
                 email: string;
                 role: string;
             };
-            auth?: {
-                userId: string;
-            };
         }
     }
 }
 
+/**
+ * Bank staff only: a valid login token (JWT from admin-service /auth/login) is required.
+ * The token may come from the Authorization header or, for the SSE stream, ?token=.
+ */
 export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
-    // 1. Get Token from Header or Query (for SSE)
     let token = req.headers.authorization?.split(' ')[1];
-
-    if (!token && req.query.token) {
-        token = req.query.token as string;
+    if (!token && typeof req.query.token === 'string') {
+        token = req.query.token;
     }
-
-    if (token === 'bypass' || token === 'test' || (!token && process.env.NODE_ENV !== 'production')) {
-        req.user = { userId: 'user_demo_001', email: 'demo@sentinelpay.io', role: 'USER' };
-        req.auth = { userId: 'user_demo_001' };
-        return next();
-    }
-
     if (!token) {
         return res.status(401).json({ error: 'Unauthorized - No Token Provided' });
     }
 
     try {
-        // 2. Verify Token
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET || 'devforce-secret-key'
-        ) as { userId: string; email: string; role: string };
-
-        // 3. Attach User to Request
-        req.user = decoded;
-        req.auth = { userId: decoded.userId }; // Backward compatibility
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'devforce-secret-key') as {
+            userId: string;
+            email: string;
+            role: string;
+        };
+        req.user = { userId: decoded.userId, email: decoded.email, role: decoded.role };
         next();
-    } catch (error) {
-        console.error('❌ Auth Error:', error);
+    } catch {
         return res.status(401).json({ error: 'Unauthorized - Invalid Token' });
     }
+};
+
+export const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
+    if (req.user?.role !== 'ADMIN') {
+        return res.status(403).json({ error: 'Forbidden - Admin only' });
+    }
+    next();
 };

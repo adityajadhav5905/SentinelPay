@@ -1,332 +1,310 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
-import { Sun, Moon, ExternalLink } from 'lucide-react';
-import { ConnectionPanel } from './components/ConnectionPanel.jsx';
-import { GeneratorControls } from './components/GeneratorControls.jsx';
-import { TimingControls } from './components/TimingControls.jsx';
-import { AnomalyControls } from './components/AnomalyControls.jsx';
-import { PresetManager } from './components/PresetManager.jsx';
-import { ActivityLog } from './components/ActivityLog.jsx';
-import { StatsPanel } from './components/StatsPanel.jsx';
-import { ControlBar } from './components/ControlBar.jsx';
-import { generateTransaction, generateEndUserIds } from './engine/generator.js';
-import { maybeInjectAnomaly } from './engine/anomaly-injector.js';
-import { sendTransaction } from './engine/sender.js';
-import { getDefaultConfig } from './engine/presets.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
+import { Bank, formatINR, homeDistance } from './engine/bank.js';
+import { normalPayment } from './engine/traffic.js';
+import { FRAUD_SCENARIOS, SCENARIOS } from './engine/scenarios.js';
+import { loadReference, sendPayment } from './engine/api.js';
 
+const MAX_LOG = 150;
+const MAX_IN_FLIGHT = 25;
+const DEFAULT_URL = import.meta.env.VITE_INGESTION_URL || 'http://localhost:3000';
+const DEFAULT_KEY = import.meta.env.VITE_BANK_CHANNEL_API_KEY || '';
+const CONSOLE_URL = (import.meta.env.VITE_CONSOLE_URL || 'http://localhost:5173').replace(/\/$/, '');
+
+const emptyStats = () => ({ sent: 0, accepted: 0, failed: 0, fraud: 0, byScenario: {} });
 
 export default function App() {
-  // Theme state
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('sentinelpay_theme') || 'dark';
-  });
+  const [url, setUrl] = useState(() => localStorage.getItem('sim.url') || DEFAULT_URL);
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('sim.key') || DEFAULT_KEY);
+  const [bank, setBank] = useState(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connError, setConnError] = useState('');
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.className = theme;
-    localStorage.setItem('sentinelpay_theme', theme);
-  }, [theme]);
+  const [running, setRunning] = useState(false);
+  const [rate, setRate] = useState(2);
+  const [fraudMix, setFraudMix] = useState(2);
+  const [targetId, setTargetId] = useState('');
 
-  const toggleTheme = () => {
-    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  const [log, setLog] = useState([]);
+  const [stats, setStats] = useState(emptyStats);
 
-  // Connection
-  const [apiUrl, setApiUrl] = useState('http://localhost:3000/v1/transactions');
-  const [jwtToken, setJwtToken] = useState('bypass');
-  const [connectionStatus, setConnectionStatus] = useState({ status: 'idle' });
+  const inFlight = useRef(0);
+  const settings = useRef({ rate, fraudMix });
+  settings.current = { rate, fraudMix };
 
-  // Config — configRef is kept in sync so the engine always reads live values
-  const [config, setConfig] = useState(getDefaultConfig());
-  const configRef = useRef(config);
-  const apiUrlRef = useRef(apiUrl);
-  const jwtTokenRef = useRef(jwtToken);
+  const target = bank && targetId ? bank.customerById.get(targetId) : null;
 
-  // Keep refs in sync with state
-  useEffect(() => { configRef.current = config; }, [config]);
-  useEffect(() => { apiUrlRef.current = apiUrl; }, [apiUrl]);
-  useEffect(() => { jwtTokenRef.current = jwtToken; }, [jwtToken]);
-
-  // Engine state
-  const [status, setStatus] = useState('idle'); // idle | running | paused | stopped | completed
-  const [logs, setLogs] = useState([]);
-  const [stats, setStats] = useState({
-    total: 0, success: 0, failed: 0, anomalies: 0, avgResponseTime: 0,
-  });
-  const [rateHistory, setRateHistory] = useState([]);
-  const [elapsed, setElapsed] = useState(0);
-
-  // Refs for engine
-  const engineRef = useRef({
-    running: false,
-    paused: false,
-    index: 0,
-    totalResponseTime: 0,
-    rateCounter: 0,
-    startTime: 0,
-  });
-  const timerRef = useRef(null);
-  const rateRef = useRef(null);
-
-  // Timer
-  useEffect(() => {
-    if (status === 'running') {
-      timerRef.current = setInterval(() => {
-        setElapsed(Date.now() - engineRef.current.startTime);
-      }, 1000);
-
-      // Rate tracker — counts TPS every second
-      rateRef.current = setInterval(() => {
-        setRateHistory(prev => {
-          const newHistory = [...prev, engineRef.current.rateCounter];
-          engineRef.current.rateCounter = 0;
-          // Keep last 60 data points
-          return newHistory.slice(-60);
-        });
-      }, 1000);
-    } else {
-      clearInterval(timerRef.current);
-      clearInterval(rateRef.current);
+  // ---- connection ----------------------------------------------------------
+  const connect = useCallback(async () => {
+    setConnecting(true);
+    setConnError('');
+    try {
+      const ref = await loadReference(url.replace(/\/$/, ''), apiKey.trim());
+      setBank(new Bank(ref));
+      localStorage.setItem('sim.url', url);
+      localStorage.setItem('sim.key', apiKey.trim());
+    } catch (err) {
+      setBank(null);
+      setConnError(err.message);
+    } finally {
+      setConnecting(false);
     }
-    return () => {
-      clearInterval(timerRef.current);
-      clearInterval(rateRef.current);
+  }, [url, apiKey]);
+
+  useEffect(() => {
+    if (apiKey) connect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- sending -------------------------------------------------------------
+  const sendSequence = useCallback(
+    async payments => {
+      inFlight.current += 1;
+      try {
+        for (const p of payments) {
+          const result = await sendPayment(url.replace(/\/$/, ''), apiKey.trim(), p);
+          const entry = {
+            id: p.txId,
+            at: new Date(),
+            txTime: p.timestamp ? new Date(p.timestamp) : null,
+            customerId: p.customerId,
+            merchant: p._merchant?.name ?? `#${p.merchantId}`,
+            category: p._merchant?.category ?? '',
+            amount: p.amount,
+            channel: p.channel,
+            deviceId: p.deviceId,
+            scenario: p.sim.scenario,
+            isFraud: p.sim.isFraud,
+            ...result,
+          };
+          setLog(prev => [entry, ...prev].slice(0, MAX_LOG));
+          setStats(prev => ({
+            sent: prev.sent + 1,
+            accepted: prev.accepted + (result.ok ? 1 : 0),
+            failed: prev.failed + (result.ok ? 0 : 1),
+            fraud: prev.fraud + (p.sim.isFraud ? 1 : 0),
+            byScenario: { ...prev.byScenario, [p.sim.scenario]: (prev.byScenario[p.sim.scenario] || 0) + 1 },
+          }));
+        }
+      } finally {
+        inFlight.current -= 1;
+      }
+    },
+    [url, apiKey]
+  );
+
+  const runScenario = useCallback(
+    scenario => {
+      if (!bank) return;
+      const customer = target ?? bank.randomCustomer();
+      sendSequence(scenario.build(bank, customer));
+    },
+    [bank, target, sendSequence]
+  );
+
+  // ---- live traffic loop ---------------------------------------------------
+  useEffect(() => {
+    if (!running || !bank) return undefined;
+    let timer;
+    const tick = () => {
+      const { rate: r, fraudMix: mix } = settings.current;
+      if (inFlight.current < MAX_IN_FLIGHT) {
+        if (Math.random() * 100 < mix) {
+          const scenario = FRAUD_SCENARIOS[Math.floor(Math.random() * FRAUD_SCENARIOS.length)];
+          sendSequence(scenario.build(bank, bank.randomCustomer()));
+        } else {
+          sendSequence([normalPayment(bank)]);
+        }
+      }
+      timer = setTimeout(tick, 1000 / r);
     };
-  }, [status]);
+    tick();
+    return () => clearTimeout(timer);
+  }, [running, bank, sendSequence]);
 
-  // Compute delay — always reads from configRef so it's live
-  const getDelay = useCallback(() => {
-    const cfg = configRef.current;
-    if (cfg.delayMode === 'constant') return cfg.delayConstant;
-    const min = cfg.delayMin;
-    const max = cfg.delayMax;
-    return Math.floor(Math.random() * (max - min) + min);
-  }, []);
-
-  // Core simulation loop — reads from refs so it always uses latest UI config
-  const runSimulation = useCallback(async () => {
-    const engine = engineRef.current;
-    engine.running = true;
-    engine.paused = false;
-
-    // Snapshot endUserIds at start from current config
-    let endUserIds = generateEndUserIds(configRef.current.endUserCount);
-    let lastEndUserCount = configRef.current.endUserCount;
-
-    while (engine.running && engine.index < configRef.current.totalTransactions) {
-      // Check pause
-      while (engine.paused && engine.running) {
-        await new Promise(r => setTimeout(r, 100));
-      }
-      if (!engine.running) break;
-
-      // Read LIVE config on every iteration
-      const cfg = configRef.current;
-
-      // Regenerate endUserIds if count changed
-      if (cfg.endUserCount !== lastEndUserCount) {
-        endUserIds = generateEndUserIds(cfg.endUserCount);
-        lastEndUserCount = cfg.endUserCount;
-      }
-
-      // Burst mode
-      const burstSize = cfg.burstMode ? cfg.burstCount : 1;
-
-      for (let b = 0; b < burstSize && engine.index < cfg.totalTransactions; b++) {
-        if (!engine.running) break;
-
-        // Generate transaction using live config (categories, amounts, locations, currency)
-        const tx = generateTransaction(cfg, endUserIds);
-        // Inject anomaly using live config (anomalyPercent, anomalyTypes, anomalyPattern)
-        const finalTx = maybeInjectAnomaly(tx, cfg, engine.index);
-
-        // Send using live API URL and token
-        const result = await sendTransaction(finalTx, apiUrlRef.current, jwtTokenRef.current);
-
-        // Track rate
-        engine.rateCounter++;
-
-        // Build log entry
-        const now = new Date();
-        const logEntry = {
-          time: now.toLocaleTimeString('en-IN', { hour12: false }),
-          success: result.success,
-          txId: finalTx.txId,
-          amount: finalTx.amount,
-          currency: finalTx.currency,
-          merchant: finalTx.merchant,
-          category: finalTx.category,
-          location: finalTx.location,
-          isAnomaly: finalTx._meta.isAnomaly,
-          anomalyType: finalTx._meta.anomalyType,
-          responseTime: result.responseTime,
-          statusCode: result.status,
-          error: result.error,
-        };
-
-        // Update state
-        engine.index++;
-        engine.totalResponseTime += result.responseTime;
-
-        setLogs(prev => [...prev.slice(-499), logEntry]); // Keep last 500
-        setStats(prev => ({
-          total: prev.total + 1,
-          success: prev.success + (result.success ? 1 : 0),
-          failed: prev.failed + (result.success ? 0 : 1),
-          anomalies: prev.anomalies + (finalTx._meta.isAnomaly ? 1 : 0),
-          avgResponseTime: Math.round(engine.totalResponseTime / engine.index),
-        }));
-      }
-
-      // Delay between transactions/bursts — uses live config values
-      if (engine.running && engine.index < configRef.current.totalTransactions) {
-        const delay = configRef.current.burstMode ? configRef.current.burstPause : getDelay();
-        await new Promise(r => setTimeout(r, delay));
-      }
-    }
-
-    if (engine.running) {
-      setStatus('completed');
-    }
-    engine.running = false;
-  }, [getDelay]);
-
-  // Controls
-  const handleStart = useCallback(() => {
-    if (status === 'paused') {
-      engineRef.current.paused = false;
-      setStatus('running');
-      return;
-    }
-    // Fresh start
-    if (status !== 'running') {
-      engineRef.current.index = 0;
-      engineRef.current.totalResponseTime = 0;
-      engineRef.current.rateCounter = 0;
-      engineRef.current.startTime = Date.now();
-      setLogs([]);
-      setStats({ total: 0, success: 0, failed: 0, anomalies: 0, avgResponseTime: 0 });
-      setRateHistory([]);
-      setElapsed(0);
-      setStatus('running');
-      runSimulation();
-    }
-  }, [status, runSimulation]);
-
-  const handlePause = useCallback(() => {
-    engineRef.current.paused = true;
-    setStatus('paused');
-  }, []);
-
-  const handleStop = useCallback(() => {
-    engineRef.current.running = false;
-    engineRef.current.paused = false;
-    setStatus('stopped');
-  }, []);
-
-  const handleReset = useCallback(() => {
-    engineRef.current.running = false;
-    engineRef.current.paused = false;
-    engineRef.current.index = 0;
-    engineRef.current.totalResponseTime = 0;
-    engineRef.current.rateCounter = 0;
-    setStatus('idle');
-    setLogs([]);
-    setStats({ total: 0, success: 0, failed: 0, anomalies: 0, avgResponseTime: 0 });
-    setRateHistory([]);
-    setElapsed(0);
-  }, []);
-
-  const handleExport = useCallback(() => {
-    if (logs.length === 0) return;
-    const headers = 'Time,Status,TxID,Amount,Currency,Merchant,Category,Location,IsAnomaly,AnomalyType,ResponseTime,StatusCode,Error\n';
-    const csv = logs.map(l =>
-      `${l.time},${l.success ? 'OK' : 'FAIL'},${l.txId},${l.amount},${l.currency},"${l.merchant}","${l.category}","${l.location}",${l.isAnomaly},${l.anomalyType || ''},${l.responseTime},${l.statusCode},"${l.error || ''}"`
-    ).join('\n');
-
-    const blob = new Blob([headers + csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sentinelpay-sim-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [logs]);
-
-  const progress = status !== 'idle'
-    ? `${engineRef.current.index} / ${config.totalTransactions}`
-    : null;
+  const acceptRate = stats.sent ? Math.round((stats.accepted / stats.sent) * 100) : 0;
+  const customerOptions = useMemo(() => (bank ? bank.customers.map(c => c.id) : []), [bank]);
 
   return (
-    <div className="app" data-theme={theme}>
-      {/* Header */}
-      <header className="app-header">
-        <h1>
-          <span className="icon">⚡</span>
-          SentinelPay Simulator
-        </h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {status === 'running' && <span className="header-badge" style={{ background: 'var(--success-bg)', color: 'var(--success)', borderColor: 'rgba(16,185,129,0.3)' }}>● RUNNING</span>}
-          {status === 'paused' && <span className="header-badge" style={{ background: 'var(--warning-bg)', color: 'var(--warning)', borderColor: 'rgba(245,158,11,0.3)' }}>⏸ PAUSED</span>}
-          {status === 'completed' && <span className="header-badge">✔ COMPLETED</span>}
-          
-          <a 
-            href="http://localhost:5173" 
-            target="_blank" 
-            rel="noopener noreferrer" 
-            className="header-badge" 
-            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
-            title="Open Main SentinelPay Console"
-          >
-            Open App <ExternalLink size={11} />
-          </a>
-
-          <button 
-            onClick={toggleTheme} 
-            className="theme-toggle-btn" 
-            aria-label="Toggle light/dark theme"
-            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-          >
-            {theme === 'dark' ? <Sun size={17} color="#f59e0b" /> : <Moon size={17} color="#4f46e5" />}
-          </button>
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <img src="/sentinelpay-logo.svg" alt="" />
+          <div>
+            <h1>SentinelPay payment channel simulator</h1>
+            <p>Sends card payments for the dataset's customers and merchants to the ingestion service.</p>
+          </div>
         </div>
+        <span className={`status ${bank ? 'ok' : ''}`}>
+          {bank ? `Connected: ${bank.customers.length} customers, ${bank.merchants.length} merchants` : 'Not connected'}
+        </span>
       </header>
 
-      {/* Body */}
-      <div className="app-body">
-        {/* Sidebar - Controls */}
-        <div className="sidebar">
-          <ConnectionPanel
-            apiUrl={apiUrl}
-            setApiUrl={setApiUrl}
-            jwtToken={jwtToken}
-            setJwtToken={setJwtToken}
-            connectionStatus={connectionStatus}
-            setConnectionStatus={setConnectionStatus}
-          />
-          <PresetManager setConfig={setConfig} />
-          <GeneratorControls config={config} setConfig={setConfig} />
-          <TimingControls config={config} setConfig={setConfig} />
-          <AnomalyControls config={config} setConfig={setConfig} />
-        </div>
+      <main className="layout">
+        <aside className="side">
+          <section className="card">
+            <h2>Connection</h2>
+            <label className="field">
+              <span className="field-label">Ingestion service URL</span>
+              <input value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} />
+            </label>
+            <label className="field">
+              <span className="field-label">Bank channel key</span>
+              <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} spellCheck={false} />
+              <span className="hint">The BANK_CHANNEL_API_KEY value from backend/.env.</span>
+            </label>
+            <button type="button" className="btn primary block" onClick={connect} disabled={connecting || !apiKey}>
+              {connecting ? 'Connecting' : bank ? 'Reconnect' : 'Connect'}
+            </button>
+            {connError && <p className="error">{connError}</p>}
+          </section>
 
-        {/* Main Panel */}
-        <div className="main-panel">
-          <StatsPanel stats={stats} rateHistory={rateHistory} />
-          <ActivityLog logs={logs} />
-        </div>
-      </div>
+          <section className="card">
+            <h2>Continuous traffic</h2>
+            <label className="field">
+              <span className="field-label">Rate: <b>{rate}</b> payments per second</span>
+              <input type="range" min="0.5" max="20" step="0.5" value={rate} onChange={e => setRate(Number(e.target.value))} />
+            </label>
+            <label className="field">
+              <span className="field-label">Fraud share: <b>{fraudMix}%</b> of sends start a random fraud scenario</span>
+              <input type="range" min="0" max="20" step="1" value={fraudMix} onChange={e => setFraudMix(Number(e.target.value))} />
+            </label>
+            <button type="button" className={`btn block ${running ? 'danger' : 'primary'}`} disabled={!bank} onClick={() => setRunning(r => !r)}>
+              {running ? <><Pause size={14} /> Stop</> : <><Play size={14} /> Start</>}
+            </button>
+          </section>
 
-      {/* Control Bar */}
-      <ControlBar
-        status={status}
-        onStart={handleStart}
-        onPause={handlePause}
-        onStop={handleStop}
-        onReset={handleReset}
-        onExport={handleExport}
-        elapsed={elapsed}
-        progress={progress}
-      />
+          <section className="card">
+            <h2>Scenario customer</h2>
+            <label className="field">
+              <span className="field-label">Customer ID. Leave empty to pick a random customer each time.</span>
+              <input
+                list="customers"
+                value={targetId}
+                placeholder="C0042"
+                onChange={e => setTargetId(e.target.value.toUpperCase().trim())}
+              />
+              <datalist id="customers">
+                {customerOptions.map(id => <option key={id} value={id} />)}
+              </datalist>
+            </label>
+            {target && <CustomerCard bank={bank} customer={target} />}
+            {targetId && !target && bank && <p className="error">No customer with this ID.</p>}
+          </section>
+        </aside>
+
+        <section className="content">
+          <section className="card">
+            <h2>Scenarios <span className="muted">Each button sends the scenario's payments, labelled with the expected result.</span></h2>
+            <div className="scenarios">
+              {SCENARIOS.map(s => (
+                <button type="button" key={s.code} className="scenario" disabled={!bank} onClick={() => runScenario(s)}>
+                  <span className="scenario-top">
+                    <b>{s.name}</b>
+                    <span className="tag">{s.source}</span>
+                  </span>
+                  <span className="scenario-desc">{s.description}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="stats">
+            <Stat label="Sent" value={stats.sent} />
+            <Stat label="Accepted" value={`${stats.accepted} (${acceptRate}%)`} />
+            <Stat label="Failed" value={stats.failed} tone={stats.failed ? 'bad' : ''} />
+            <Stat label="Fraud payments sent" value={stats.fraud} />
+            <button type="button" className="btn secondary" onClick={() => { setLog([]); setStats(emptyStats()); }}>
+              Clear
+            </button>
+          </section>
+
+          <section className="card log-card">
+            <h2>Sent payments <span className="muted">Newest first. Amounts are in the dataset's units, shown as rupees.</span></h2>
+            <div className="log">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sent</th><th>Scenario</th><th>Customer</th><th>Merchant</th><th className="num">Amount</th>
+                    <th>Channel</th><th>Device</th><th>Features from ingestion</th><th>Response</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {log.length === 0 && (
+                    <tr><td colSpan="9" className="empty">Connect, then start traffic or send a scenario.</td></tr>
+                  )}
+                  {log.map(e => (
+                    <tr key={e.id} className={e.isFraud ? 'fraud' : ''}>
+                      <td className="mono">
+                        {e.at.toLocaleTimeString()}
+                        {e.txTime && <div className="sub">dated {e.txTime.toLocaleTimeString()}</div>}
+                      </td>
+                      <td><span className={`badge ${e.scenario === 'NORMAL' ? '' : e.isFraud ? 'bad' : 'warn'}`}>{e.scenario}</span></td>
+                      <td className="mono">{e.customerId}</td>
+                      <td>{e.merchant}<div className="sub">{e.category}</div></td>
+                      <td className="num mono">{formatINR(e.amount)}</td>
+                      <td>{e.channel}</td>
+                      <td className="mono sub">{e.deviceId}</td>
+                      <td><FeatureChips f={e.features} /></td>
+                      <td>{e.ok ? <span className="ok-text">{e.status}, {e.latencyMs} ms</span> : <span className="error">{e.error}</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <footer className="footer">
+        <span>SentinelPay</span>
+        <a href={`${CONSOLE_URL}/privacy`}>Privacy policy</a>
+        <a href={`${CONSOLE_URL}/terms`}>Terms and conditions</a>
+      </footer>
     </div>
+  );
+}
+
+function Stat({ label, value, tone = '' }) {
+  return (
+    <div className={`stat ${tone}`}>
+      <span>{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+}
+
+function CustomerCard({ bank, customer }) {
+  const usual = bank.usualMerchants(customer).slice(0, 4);
+  return (
+    <div className="customer">
+      <div><span>Home</span><b>({customer.homeX}, {customer.homeY})</b></div>
+      <div><span>Average spend</span><b>{formatINR(customer.avgAmount)}</b></div>
+      <div><span>Activity</span><b>{customer.txPerDay} a day</b></div>
+      <div><span>Known devices</span><b>{customer.knownDevices.length}</b></div>
+      <div className="usual">
+        <span>Usual merchants</span>
+        {usual.map(m => (
+          <div key={m.id}>{m.name}, {Math.round(homeDistance(customer, m))} from home</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FeatureChips({ f }) {
+  if (!f) return <span className="muted">-</span>;
+  const chips = [];
+  if (f.isNewDevice) chips.push(['New device', 'bad']);
+  if (f.amountToAvgRatio >= 3) chips.push([`${f.amountToAvgRatio}x average`, 'bad']);
+  if (f.txCount1h >= 5) chips.push([`${f.txCount1h} in last hour`, 'bad']);
+  if (f.geoDistance >= 90) chips.push([`${Math.round(f.geoDistance)} from home`, 'bad']);
+  if (f.hour < 6) chips.push([`${String(f.hour).padStart(2, '0')}:00`, 'warn']);
+  if (!f.isLocal && f.geoDistance < 90) chips.push(['Away from home', '']);
+  if (!chips.length) chips.push(['Usual pattern', 'ok']);
+  return (
+    <span className="chips">
+      {chips.map(([t, tone]) => <span key={t} className={`badge ${tone}`}>{t}</span>)}
+    </span>
   );
 }

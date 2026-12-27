@@ -32,7 +32,8 @@ if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
   console.warn('⚠️ SMTP credentials not found. Emails will be logged only.');
 }
 
-export const sendEmailNotification = async ({ to, subject, body, html, attachments }: EmailPayload) => {
+/** Returns true only when the email was handed to the SMTP server (false when only logged or on error). */
+export const sendEmailNotification = async ({ to, subject, body, html, attachments }: EmailPayload): Promise<boolean> => {
   if (!transporter) {
     // Log a shorter summary instead of full HTML
     const preview = html
@@ -44,7 +45,7 @@ export const sendEmailNotification = async ({ to, subject, body, html, attachmen
         console.log(`📎 [ATTACHMENT] ${att.filename} (${att.content.length} chars)`);
       });
     }
-    return;
+    return false;
   }
 
   try {
@@ -74,7 +75,9 @@ export const sendEmailNotification = async ({ to, subject, body, html, attachmen
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`📧 Email sent: MessageId=${info.messageId}, To=${to}`);
+    return true;
   } catch (err) {
     console.error('❌ Failed to send email:', err);
+    return false;
   }
 };

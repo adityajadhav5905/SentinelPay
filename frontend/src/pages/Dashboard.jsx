@@ -1,280 +1,188 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
 import { Header } from '../components/layout/Header';
-import { StatsCard } from '../components/dashboard/StatsCard';
-import { ProfileStatusBanner } from '../components/dashboard/ProfileStatusBanner';
-import { Activity, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { motion } from 'framer-motion';
 import { analyticsApi } from '../api-integration/analytics';
-import { formatDistanceToNow } from 'date-fns';
-import { useAuth } from '../contexts/AuthContext';
+import { useLiveEvents } from '../hooks/useLiveEvents';
+import { Kpi, RangeTabs } from '../components/common/RangeTabs';
+import { DecisionBadge, LiveDot, RiskBadge, SignalChips } from '../components/common/Badges';
+import { inr, num, timeOnly } from '../lib/format';
+import { CHART } from '../lib/chart';
+
+const CHART_RANGES = [
+    { value: '1h', label: '1 hour' },
+    { value: '24h', label: '24 hours' },
+    { value: '7d', label: '7 days' },
+    { value: '30d', label: '30 days' },
+];
 
 export default function Dashboard() {
-  const { user } = useAuth();
-  const [range, setRange] = useState('all');
+    const [range, setRange] = useState('24h');
+    const [live, setLive] = useState([]);
+    const queryClient = useQueryClient();
 
-  // 1. Fetch Stats
-  const { data: stats, isLoading: statsLoading } = useQuery({
-    queryKey: ['stats', range], // Add range to queryKey to trigger refetch
-    queryFn: () => analyticsApi.getStats(range), // Pass range to API
-    refetchInterval: 30000
-  });
+    const overview = useQuery({ queryKey: ['overview', range], queryFn: () => analyticsApi.overview(range), refetchInterval: 10_000 });
+    const series = useQuery({ queryKey: ['timeseries', range], queryFn: () => analyticsApi.timeseries(range === 'all' ? '30d' : range), refetchInterval: 15_000 });
+    const breakdown = useQuery({ queryKey: ['breakdown', range], queryFn: () => analyticsApi.breakdown(range), refetchInterval: 20_000 });
 
-  // 2. Fetch Trends
-  const { data: trendData, isLoading: trendsLoading } = useQuery({
-    queryKey: ['trends', range],
-    queryFn: () => analyticsApi.getTrends(range),
-    select: (data) => data?.map(d => ({
-      ...d,
-      time: d.timestamp
-        ? (() => {
-          const date = new Date(d.timestamp);
-          if (range === '24h') return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-          if (range === '7d') return date.toLocaleDateString([], { weekday: 'short' });
-          if (range === '30d') return date.toLocaleDateString([], { month: '2-digit', day: '2-digit' });
-          if (range === '1y') return date.toLocaleDateString([], { month: 'short', year: '2-digit' });
-          return date.toLocaleDateString([], { month: 'short', year: 'numeric' }); // 'all'
-        })()
-        : d.time
-    }))
-  });
+    const onEvent = useCallback((event) => {
+        if (event.type === 'transaction.new') {
+            setLive((prev) => [{ ...event.data, anomalySeverity: null }, ...prev].slice(0, 12));
+        } else if (event.type === 'transaction.scored' || event.type === 'transaction.decided') {
+            setLive((prev) => prev.map((t) => (t.txId === event.data.txId ? { ...t, ...event.data } : t)));
+            if (event.type === 'transaction.decided') queryClient.invalidateQueries({ queryKey: ['overview'] });
+        }
+    }, [queryClient]);
+    const connected = useLiveEvents(onEvent);
 
-  // ... (rest is same)
+    const o = overview.data;
+    const unit = series.data?.unit;
+    const points = (series.data?.points ?? []).map((p) => ({
+        ...p,
+        label: new Date(p.time).toLocaleString('en-IN', unit === 'day'
+            ? { day: '2-digit', month: 'short' }
+            : { hour: '2-digit', minute: '2-digit' }),
+    }));
 
-  // In the JSX:
-  <div className="flex gap-2">
-    {['24h', '7d', '30d', '1y', 'all'].map((r) => (
-      <button
-        key={r}
-        onClick={() => setRange(r)}
-        className={`px-3 py-1 rounded-lg text-xs transition-colors ${range === r
-          ? 'bg-indigo-500 text-white shadow-lg'
-          : 'bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted'
-          }`}
-      >
-        {r === 'all' ? 'All' : r}
-      </button>
-    ))}
-  </div>
-  const { data: activityData, isLoading: activityLoading } = useQuery({
-    queryKey: ['activity'],
-    queryFn: analyticsApi.getRecentActivity,
-    refetchInterval: 15000
-  });
+    return (
+        <div className="space-y-6">
+            <Header title="Dashboard" description="Payments received from the bank channel and what risk routing did with them." />
 
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-card/95 backdrop-blur-md border border-border/50 p-4 rounded-xl shadow-xl">
-          <p className="text-sm font-medium text-foreground mb-2">{label}</p>
-          <div className="space-y-1">
-            <p className="text-xs text-indigo-400 flex items-center justify-between gap-4">
-              <span>Transactions:</span>
-              <span className="font-mono font-bold">{payload[0].value}</span>
-            </p>
-            <p className="text-xs text-cyan-400 flex items-center justify-between gap-4">
-              <span>Anomalies:</span>
-              <span className="font-mono font-bold">{payload[1].value}</span>
-            </p>
-          </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <RangeTabs value={range} onChange={setRange} />
+                <LiveDot connected={connected} />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <Kpi label="Transactions" value={num(o?.transactions)} sub={`Average ${inr(o?.avgAmount)}`} />
+                <Kpi label="Volume" value={inr(o?.volume, { compact: true })} sub="Total amount processed" />
+                <Kpi
+                    label="Held for review"
+                    value={num(o?.flagged)}
+                    sub={`${o?.flagRate ?? 0}% flagged or blocked`}
+                    tone={o?.flagged ? 'bad' : undefined}
+                />
+                <Kpi
+                    label="Analyst labels"
+                    value={`${num(o?.labels?.FRAUD)} fraud`}
+                    sub={`${num(o?.labels?.GENUINE)} marked genuine`}
+                />
+                <Kpi label="Active customers" value={num(o?.activeCustomers)} sub="With a payment in this range" />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                <div className="card p-4 xl:col-span-2">
+                    <div className="mb-4 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold">Transactions vs flagged</h2>
+                        {range === 'all' && <span className="text-xs text-muted-foreground">Showing the last 30 days</span>}
+                    </div>
+                    <div className="h-72">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={points}>
+                                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                                <XAxis dataKey="label" tick={CHART.tick} minTickGap={24} />
+                                <YAxis tick={CHART.tick} allowDecimals={false} width={40} />
+                                <Tooltip {...CHART.tooltip} />
+                                <Legend {...CHART.legend} />
+                                <Area type="monotone" dataKey="transactions" name="Transactions" stroke={CHART.primary} fill={CHART.primary} fillOpacity={0.08} strokeWidth={1.5} />
+                                <Area type="monotone" dataKey="flagged" name="Flagged" stroke={CHART.danger} fill={CHART.danger} fillOpacity={0.08} strokeWidth={1.5} />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+
+                <div className="card p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold">Live transactions</h2>
+                        <Link to="/transactions" className="text-xs text-primary hover:underline">View all</Link>
+                    </div>
+                    <div className="divide-y divide-border">
+                        {live.length === 0 && (
+                            <p className="py-10 text-center text-sm text-muted-foreground">No payments yet. Start the simulator to send traffic.</p>
+                        )}
+                        {live.map((t) => (
+                            <Link
+                                key={t.txId}
+                                to={`/transactions/${t.txId}`}
+                                className="-mx-2 block rounded-md px-2 py-2.5 transition-colors hover:bg-muted"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-sm font-medium">{t.merchantName}</span>
+                                    <span className="font-mono text-sm">{inr(t.amount)}</span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                    <span className="font-mono">{t.customerId} · {t.channel} · {timeOnly(t.timestamp)}</span>
+                                    <span className="flex items-center gap-1">
+                                        <RiskBadge level={t.riskLevel} probability={t.fraudProbability} />
+                                        {t.decision && <DecisionBadge decision={t.decision} />}
+                                    </span>
+                                </div>
+                                {t.signals?.some((s) => s.level !== 'info') && (
+                                    <div className="mt-2"><SignalChips signals={t.signals.filter((s) => s.level !== 'info')} max={3} /></div>
+                                )}
+                            </Link>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                <div className="card p-4 xl:col-span-2">
+                    <h2 className="mb-3 text-sm font-semibold">By merchant category</h2>
+                    <div className="h-72">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={breakdown.data?.byCategory ?? []}>
+                                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                                <XAxis dataKey="name" tick={{ ...CHART.tick, fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={50} />
+                                <YAxis tick={CHART.tick} allowDecimals={false} width={40} />
+                                <Tooltip {...CHART.tooltip} />
+                                <Legend {...CHART.legend} />
+                                <Bar dataKey="transactions" name="Transactions" fill={CHART.primary} radius={[2, 2, 0, 0]} />
+                                <Bar dataKey="flagged" name="Flagged" fill={CHART.danger} radius={[2, 2, 0, 0]} />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+
+                <div className="card p-4">
+                    <h2 className="mb-1 text-sm font-semibold">Current decisions</h2>
+                    <p className="mb-3 text-xs text-muted-foreground">Verified means the customer confirmed a held payment.</p>
+                    <div className="space-y-3">
+                        {['BLOCKED', 'FLAGGED', 'VERIFIED', 'APPROVED'].map((d) => {
+                            const count = o?.decisions?.[d] ?? 0;
+                            const decided = Object.values(o?.decisions ?? {}).reduce((a, b) => a + b, 0);
+                            const width = decided ? Math.round((count / decided) * 100) : 0;
+                            return (
+                                <div key={d}>
+                                    <div className="mb-1 flex justify-between text-sm">
+                                        <DecisionBadge decision={d} />
+                                        <span>{num(count)}</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-sm bg-muted">
+                                        <div className="h-1.5 rounded-sm bg-primary" style={{ width: `${width}%` }} />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <h2 className="mb-2 mt-6 text-sm font-semibold">By channel</h2>
+                    <table className="w-full text-sm">
+                        <tbody>
+                            {(breakdown.data?.byChannel ?? []).map((c) => (
+                                <tr key={c.name} className="border-b border-border last:border-0">
+                                    <td className="py-2">{c.name}</td>
+                                    <td className="py-2 text-right">{num(c.transactions)}</td>
+                                    <td className="py-2 text-right text-muted-foreground">{num(c.flagged)} flagged</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
-      );
-    }
-    return null;
-  };
-
-  return (
-    <div>
-      <Header title="Dashboard" />
-
-      {/* Profile Status Banner - non-blocking info */}
-      {user?.id && <ProfileStatusBanner userId={user.id} />}
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <StatsCard
-          title="Total Transactions"
-          value={statsLoading ? "..." : stats?.totalTransactions?.value}
-          change={stats?.totalTransactions?.change}
-          trend={stats?.totalTransactions?.trend}
-          icon={Activity}
-        />
-        <StatsCard
-          title="Anomalies Detected"
-          value={statsLoading ? "..." : stats?.anomaliesDetected?.value}
-          change={stats?.anomaliesDetected?.change}
-          trend={stats?.anomaliesDetected?.trend}
-          icon={AlertTriangle}
-        />
-        <StatsCard
-          title="System Status"
-          value={statsLoading ? "..." : stats?.systemStatus?.status}
-          change={stats?.systemStatus?.value}
-          trend="up"
-          icon={CheckCircle}
-        />
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-        {/* Chart Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="lg:col-span-2 glass-panel p-6 rounded-2xl"
-        >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-3">
-            <div>
-              <h3 className="text-lg font-semibold text-foreground">Anomaly Trends</h3>
-              <div className="flex items-center gap-4 mt-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
-                  <span className="text-xs text-muted-foreground">Transactions</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" />
-                  <span className="text-xs text-muted-foreground">Anomalies</span>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {['24h', '7d', '30d', '1y', 'all'].map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRange(r)}
-                  className={`px-3 py-1 rounded-lg text-xs transition-colors ${range === r
-                    ? 'bg-indigo-500 text-white shadow-lg'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                >
-                  {r === 'all' ? 'All' : r}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="h-[200px] md:h-[300px] w-full">
-            {trendsLoading ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                <div className="animate-pulse flex flex-col items-center">
-                  <div className="h-8 w-8 bg-muted/50 rounded-full mb-2"></div>
-                  <span className="text-xs">Loading trends...</span>
-                </div>
-              </div>
-            ) : !trendData || trendData.length === 0 || trendData.every(d => d.value === 0 && d.anomalies === 0) ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                <div className="flex flex-col items-center">
-                  <TrendingUp className="h-10 w-10 mb-3 opacity-30" />
-                  <span className="text-sm font-medium">No trend data for this period</span>
-                  <span className="text-xs mt-1 opacity-60">Upload transactions to see trends here</span>
-                </div>
-              </div>
-            ) : (
-              <ResponsiveContainer width="99%" height="100%">
-                <AreaChart data={trendData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
-                  <defs>
-                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="colorAnomalies" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#22d3ee" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.08)" vertical={false} />
-                  <XAxis
-                    dataKey="time"
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    axisLine={{ stroke: 'rgba(148, 163, 184, 0.15)' }}
-                    tickLine={false}
-                    dy={10}
-                    interval="preserveStartEnd"
-                  />
-                  <YAxis
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                    dx={-5}
-                    allowDecimals={false}
-                  />
-                  <Tooltip content={<CustomTooltip />} cursor={{ stroke: 'rgba(148, 163, 184, 0.2)', strokeWidth: 1 }} />
-                  <Area
-                    type="monotone"
-                    dataKey="value"
-                    stroke="#6366f1"
-                    fillOpacity={1}
-                    fill="url(#colorValue)"
-                    strokeWidth={2.5}
-                    name="Transactions"
-                    dot={(props) => {
-                      if (props.value === 0) return null;
-                      return <circle cx={props.cx} cy={props.cy} r={3} fill="#6366f1" stroke="#1e1b4b" strokeWidth={2} />;
-                    }}
-                    activeDot={{ r: 5, fill: '#818cf8', stroke: '#312e81', strokeWidth: 2 }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="anomalies"
-                    stroke="#22d3ee"
-                    fillOpacity={1}
-                    fill="url(#colorAnomalies)"
-                    strokeWidth={2.5}
-                    name="Anomalies"
-                    dot={(props) => {
-                      if (props.value === 0) return null;
-                      return <circle cx={props.cx} cy={props.cy} r={3} fill="#22d3ee" stroke="#083344" strokeWidth={2} />;
-                    }}
-                    activeDot={{ r: 5, fill: '#67e8f9', stroke: '#164e63', strokeWidth: 2 }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </motion.div>
-
-
-        {/* Recent Activity Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="glass-panel p-6 rounded-2xl"
-        >
-          <h3 className="text-lg font-semibold text-foreground mb-6">Recent Activity</h3>
-          <div className="space-y-4">
-            {activityLoading ? (
-              <div className="text-sm text-muted-foreground text-center py-4">Loading activity...</div>
-            ) : activityData?.length === 0 ? (
-              <div className="text-sm text-muted-foreground text-center py-4">No recent activity</div>
-            ) : (
-              activityData?.slice(0, 5).map((item) => (
-                <div key={item.id} className="flex items-center gap-4 p-3 rounded-xl hover:bg-muted/50 transition-colors group cursor-pointer">
-                  <div className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors ${item.severity === 'critical' ? 'bg-red-500/10 text-red-500 group-hover:bg-red-500/20' :
-                    item.severity === 'high' ? 'bg-orange-500/10 text-orange-500 group-hover:bg-orange-500/20' :
-                      'bg-blue-500/10 text-blue-500 group-hover:bg-blue-500/20'
-                    }`}>
-                    <AlertTriangle className="h-5 w-5" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="text-sm font-medium text-foreground">{item.type}</h4>
-                    <p className="text-xs text-muted-foreground line-clamp-1">{item.description}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </motion.div>
-      </div>
-    </div>
-  );
+    );
 }
-

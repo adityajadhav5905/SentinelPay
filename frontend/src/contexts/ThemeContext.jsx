@@ -6,7 +6,7 @@ const ThemeContext = createContext({
 });
 
 export function ThemeProvider({ children }) {
-  // Check local storage or system preference, default to dark
+  // Saved choice, then the system preference, then dark
   const [theme, setTheme] = useState(() => {
     if (typeof window !== 'undefined' && localStorage.getItem('theme')) {
       return localStorage.getItem('theme');
@@ -14,7 +14,7 @@ export function ThemeProvider({ children }) {
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches) {
       return 'light';
     }
-    return 'dark'; // Default to dark for this app vibe
+    return 'dark';
   });
 
   useEffect(() => {
@@ -22,11 +22,9 @@ export function ThemeProvider({ children }) {
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     localStorage.setItem('theme', theme);
-    console.log('Theme changed to:', theme);
   }, [theme]);
 
   const toggleTheme = () => {
-    console.log('Toggling theme from:', theme);
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
   };
 

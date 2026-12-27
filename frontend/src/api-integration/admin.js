@@ -50,6 +50,12 @@ export const adminApi = {
         return data;
     },
 
+    // POST /admin/users (create a staff account)
+    createUser: async (payload) => {
+        const { data } = await adminClient.post('/admin/users', payload);
+        return data;
+    },
+
     // PATCH /admin/users/:id/role
     updateUserRole: async (userId, role) => {
         const { data } = await adminClient.patch(`/admin/users/${userId}/role`, { role });
@@ -68,33 +74,27 @@ export const adminApi = {
         return data;
     },
 
-    // PATCH /admin/users/:id/subscription
-    updateUserSubscription: async (userId, plan, status) => {
-        const { data } = await adminClient.patch(`/admin/users/${userId}/subscription`, { plan, status });
-        return data;
-    },
-
     // GET /admin/models
     getModels: async () => {
         const { data } = await adminClient.get('/admin/models');
         return data;
     },
 
-    // POST /admin/models/retrain
-    retrainModel: async (modelType) => {
-        const { data } = await adminClient.post('/admin/models/retrain', { modelType });
+    // GET /admin/models/retrain: labelled payments available, and the current or last run
+    getRetrainStatus: async () => {
+        const { data } = await adminClient.get('/admin/models/retrain');
         return data;
     },
 
-    // GET /admin/routes
-    getDiscoveredRoutes: async () => {
-        const { data } = await adminClient.get('/admin/routes');
+    // POST /admin/models/retrain: retrain XGBoost with the labelled payments (runs in the background)
+    startRetrain: async () => {
+        const { data } = await adminClient.post('/admin/models/retrain');
         return data;
     },
 
-    // POST /admin/proxy
-    proxyRequest: async (proxyData) => {
-        const { data } = await adminClient.post('/admin/proxy', proxyData);
+    // POST /admin/models/activate: make a saved XGBoost version live (roll back)
+    activateModel: async (version) => {
+        const { data } = await adminClient.post('/admin/models/activate', { version });
         return data;
     }
 };

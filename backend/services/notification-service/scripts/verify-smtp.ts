@@ -1,9 +1,10 @@
 
 import dotenv from 'dotenv';
+import * as path from 'path';
 import { sendEmailNotification } from '../src/services/email.service';
 
 // Load env vars
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') }); // shared backend/.env
 
 async function main() {
   const testEmail = process.argv[2] || 'test@example.com';

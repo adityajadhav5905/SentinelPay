@@ -1,4 +1,4 @@
-"""Anomalyze ML Service Kafka package."""
+"""SentinelPay ML Service Kafka package."""
 from .consumer import TransactionConsumer, get_consumer
 from .producer import AnomalyProducer, get_producer
 
